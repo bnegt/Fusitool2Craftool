@@ -110,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
     hold.add_argument("--components", nargs="?", const=USER_LIBRARY, type=str, metavar="FILE",
                       help="merge the holders into this component library file instead (a holder of the "
                            "same id is replaced, all else is kept); without FILE, into CamCraft's user "
-                           "component library, which CamCraft reads at its next start")
+                           "component library")
     hold.add_argument("--no-components", action="store_true", help="do not convert stand-alone holders")
 
     live = p.add_argument_group("import into a running CamCraft (optional)")

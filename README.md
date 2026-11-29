@@ -115,7 +115,7 @@ own, not from an import. `--components` merges a library's holders into it:
 python3 -m fusitool2craftool "Haimer - Haimer Holders.json" --components
 ```
 
-CamCraft reads the file when it starts (restart it if it is open).
+CamCraft then lists them as user components (MCP `list_tool_components`).
 
 **Check first (optional):** `--check` imports the file into a headless
 CamCraft (no window) and prints what CamCraft would add. Works for a folder
