@@ -593,3 +593,73 @@ class HolderComponentLiveTests(unittest.TestCase):
             stack = json.loads(call("get_tool_assembly", tool="T1"))
         self.assertAlmostEqual(stack["gauge_len"], 90.0)  # 50 mm of holder + 40 mm of stick-out
         self.assertTrue(stack["holder_body"])
+
+
+@unittest.skipUnless(CLI, "camcraft-cli not found (set CAMCRAFT_CLI)")
+class LeftHandLiveTests(unittest.TestCase):
+    """#41: a left-hand cutter never posts M3 (CamCraft 0.28.0 and newer)."""
+
+    def job(self, call, tmp: Path, lib) -> None:
+        library = camtools.write(lib, tmp / "lib.camtools")
+        plate_with_hole(tmp / "part.stl", 4.2, 14)
+        call("load_machine", builtin="VMC 3-axis")
+        call("import_model", path=str(tmp / "part.stl"), name="part")
+        call("set_stock", box={"dx": 30, "dy": 30, "dz": 14})
+        report = json.loads(call("import_tool_library", path=str(library), mode="add", format="camtools"))
+        self.assertEqual(sorted(report["added"]), sorted(t["name"] for t in lib.tools))
+
+    def test_the_hand_survives_the_import(self):
+        lib = convert([tool("drill", description="LH", geometry={"SIG": 118, "HAND": False})])
+        self.assertEqual(lib.version, 7)
+        with tempfile.TemporaryDirectory() as tmp, camcraft() as call:
+            self.job(call, Path(tmp), lib)
+            out = Path(tmp) / "back.camtools"
+            call("export_tool_library", path=str(out))
+            back = json.loads(out.read_text())
+        self.assertEqual(back["tools"][0]["definition"].get("cutter_hand"), "left")
+
+    def test_a_left_hand_drill_does_not_post(self):
+        lib = convert([tool("drill", description="LH", geometry={"DC": 4.2, "SFDM": 4.2, "LCF": 50, "LB": 60,
+                                                                 "SIG": 118, "HAND": False})])
+        with tempfile.TemporaryDirectory() as tmp, camcraft() as call:
+            self.job(call, Path(tmp), lib)
+            with self.assertRaisesRegex(AssertionError, "left-hand cutter"):
+                call("add_operation", kind="drill", name="Dr", tool="LH", source="part", params={})
+                call("detect_holes", name="Dr")
+                call("generate", name="Dr")
+                call("post", post="Fanuc", output=str(Path(tmp) / "p.nc"))
+            self.assertFalse((Path(tmp) / "p.nc").exists())
+
+    def test_a_left_hand_thread_mill_threads_under_m4(self):
+        mill = {**single_form(), "description": "LH THREAD MILL"}
+        mill["geometry"] = {**mill["geometry"], "HAND": False}
+        lib = convert([mill, tool("drill", description="D", geometry={"DC": 4.2, "SFDM": 4.2, "LCF": 50, "LB": 60,
+                                                                        "SIG": 118})])
+        self.assertEqual(lib.skipped, [])
+        hands = {t["name"]: t["definition"].get("cutter_hand") for t in lib.tools}
+        self.assertEqual(hands, {"LH THREAD MILL": "left", "D": None})
+        with tempfile.TemporaryDirectory() as tmp, camcraft() as call:
+            tmp = Path(tmp)
+            self.job(call, tmp, lib)
+            call("add_operation", kind="drill", name="Dr", tool="D", source="part", params={})
+            call("detect_holes", name="Dr")
+            call("generate", name="Dr")
+            # not asked to reverse: refused by name
+            with self.assertRaisesRegex(AssertionError, "left-hand cutter"):
+                call("add_operation", kind="thread", name="T", tool="LH THREAD MILL", source="part",
+                     params={"pitch": 0.8})
+            call("add_operation", kind="thread", name="T", tool="LH THREAD MILL", source="part",
+                 params={"pitch": 0.8, "spindle_reverse": True, "cutter_left_hand": True})
+            self.assertEqual(json.loads(call("detect_holes", name="T"))["holes"], 1)
+            call("generate", name="T")
+            call("post", post="Fanuc", output=str(tmp / "p.nc"))
+            nc = (tmp / "p.nc").read_text()
+        spindle = []  # (tool in the spindle, M word) for each spindle start
+        current = None
+        for line in nc.splitlines():
+            words = line.split("(")[0].upper().split()
+            current = next((w for w in words if w.startswith("T")), current)
+            spindle += [(current, w.replace("M0", "M")) for w in words if w in ("M3", "M03", "M4", "M04")]
+        starts = {m for _, m in spindle}
+        self.assertEqual(starts, {"M3", "M4"}, nc)  # the drill turns forward, the thread mill backward
+        self.assertEqual(len({t for t, m in spindle if m == "M4"} & {t for t, m in spindle if m == "M3"}), 0, nc)

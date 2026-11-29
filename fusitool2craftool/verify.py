@@ -40,6 +40,11 @@ def verify_file(path: str | Path, conversion: Conversion) -> list[str]:
             f"({conversion.input_tools} in Fusion - {len(conversion.skipped)} skipped)"
         )
 
+    left = [t.get("name") for t in tools if (t.get("definition") or {}).get("cutter_hand") == "left"]
+    if left and not (isinstance(doc.get("version"), int) and doc["version"] >= 7):
+        # an older reader would drop the key and post the cutter M3 (#41)
+        problems.append(f"file says version {doc.get('version')!r}, but '{left[0]}' is a left-hand cutter (needs 7)")
+
     names = [t.get("name") for t in tools]
     for n in {n for n in names if names.count(n) > 1}:
         problems.append(f"tool name '{n}' appears more than once")
@@ -67,8 +72,9 @@ def compare(d: dict, entry: dict, options=None) -> list[str]:
     if ftype.startswith("turning "):
         return _compare_lathe(d, entry, options)
 
-    if g.get("HAND") is False and ftype != "tap left hand":
-        out.append("a left-hand cutter is written as a right-hand one")
+    hand = "left" if g.get("HAND") is False and ftype != "tap left hand" else None
+    if d.get("cutter_hand") != hand:
+        out.append(f"cutter_hand is {d.get('cutter_hand')!r}, Fusion's HAND says {hand or 'right'} (#41)")
 
     def check(field: str, expected, fusion_key: str) -> None:
         if expected is None:
