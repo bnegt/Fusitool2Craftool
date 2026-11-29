@@ -31,14 +31,14 @@ BLOCKING_ISSUES = {
     4031: "left-hand drills and thread mills (our #41)",
 }
 
-# #14: stand-alone Fusion holders wait for a user holder library in a
-# *release* (#3645). The release's reader is the truth (main runs ahead), so
-# the watch reads the latest release. .camtools versions 5 (drawn cutters,
-# NeoTech/Camcraft#3904) and 6 (taper tip forms, #3368, our #10) are in
-# v0.27.0 and are not the holder library.
-HOLDER_LIBRARY_ISSUE = 3645
+# The latest release's file formats. A newer number may carry something a
+# Fusion field could fill. .camtools: 5 drawn cutters (#3904), 6 taper tip
+# forms (#3368), 7 cutter hand (#4031, our #41), 8 tool components and
+# assemblies (#3645). camcraft-components/1: the user component library our
+# stand-alone holders go to (#14).
+RELEASED_CAMTOOLS_VERSION = 8  # v0.28.0: VERSION 1 .. ASSEMBLY_VERSION 8
+RELEASED_COMPONENTS_VERSION = 1  # v0.28.0: component_library.rs VERSION
 HOLDER_TRACKING = "https://github.com/bnegt/Fusitool2Craftool/issues/14"
-RELEASED_CAMTOOLS_VERSION = 6  # v0.27.0: VERSION 1 .. TIP_FORM_VERSION 6
 
 # A closed issue counts once the latest release's source holds its marker.
 # For #4004 and #4031 that is a guess at how the fix will look: today undercut.rs
@@ -85,24 +85,28 @@ def _fetch(url: str, raw: bool = False):
 
 @unittest.skipIf(os.environ.get("F2C_OFFLINE"), "F2C_OFFLINE set")
 class CamCraftUpstreamTests(unittest.TestCase):
-    def test_holder_library_not_released(self):
+    def test_file_formats_unchanged(self):
         release = _fetch(f"https://api.github.com/repos/{REPO}/releases/latest")
         tag = release.get("tag_name")
         src = _fetch(f"https://api.github.com/repos/{REPO}/contents/crates/app/src/tool_library.rs?ref={tag}",
                      raw=True)
         versions = [int(v) for v in re.findall(r"const \w+_VERSION: u\d+ = (\d+);", src)]
         newest = max(versions, default=0)
-        if newest > RELEASED_CAMTOOLS_VERSION:
+        if newest != RELEASED_CAMTOOLS_VERSION:
             self.fail(
                 f"CamCraft {tag} reads .camtools version {newest} (was {RELEASED_CAMTOOLS_VERSION}): "
-                f"anything newer than 6 (taper tip forms) may be the user holder library "
-                f"(#{HOLDER_LIBRARY_ISSUE}, see {HOLDER_TRACKING}). "
-                f"Convert what is new, then raise RELEASED_CAMTOOLS_VERSION."
+                f"see what the new version carries, convert what Fusion states, then raise "
+                f"RELEASED_CAMTOOLS_VERSION. See {TRACKING}"
             )
-        issue = _fetch(f"https://api.github.com/repos/{REPO}/issues/{HOLDER_LIBRARY_ISSUE}")
-        if issue.get("state") != "open":
-            self.skipTest(f"CamCraft #{HOLDER_LIBRARY_ISSUE} is closed but not in {tag} yet "
-                          f"(still .camtools v{newest}): wait for the release, see {HOLDER_TRACKING}")
+        src = _fetch(f"https://api.github.com/repos/{REPO}/contents/crates/app/src/component_library.rs?ref={tag}",
+                     raw=True)
+        m = re.search(r"pub const VERSION: u64 = (\d+);", src)
+        self.assertIsNotNone(m, f"no component library VERSION in CamCraft {tag}")
+        if int(m[1]) != RELEASED_COMPONENTS_VERSION:
+            self.fail(
+                f"CamCraft {tag} reads component library version {m[1]} (was {RELEASED_COMPONENTS_VERSION}): "
+                f"the holders we write (components.py) may need it. See {HOLDER_TRACKING}"
+            )
 
     def test_blocking_issues_still_open(self):
         solved, waiting = [], []

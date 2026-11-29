@@ -53,6 +53,10 @@ wrote 4 tool(s) to /home/me/Downloads/MyTools.camtools
 verified: all 4 tool(s) in MyTools.camtools match the Fusion data
 ```
 
+A library with stand-alone holders also gets `MyTools.camcomponents`, its
+holders as CamCraft tool components (CamCraft 0.28.0 and newer; see
+[Stand-alone holders](#stand-alone-holders)).
+
 Red lines are tools that were **not** converted (see
 [Skipped tools](#skipped-tools-shown-in-red)). A red `mismatch:` line means
 the output check failed - don't import that file.
@@ -103,6 +107,15 @@ python3 -m fusitool2craftool MyTools.tools --push 7777
 
 The tools land in the document open in the CamCraft window, as one undo step.
 See [Import into a running CamCraft](#import-into-a-running-camcraft) for the options.
+
+**Holders:** CamCraft reads holders from one component library file of its
+own, not from an import. `--components` merges a library's holders into it:
+
+```sh
+python3 -m fusitool2craftool "Haimer - Haimer Holders.json" --components
+```
+
+CamCraft reads the file when it starts (restart it if it is open).
 
 **Check first (optional):** `--check` imports the file into a headless
 CamCraft (no window) and prints what CamCraft would add. Works for a folder
@@ -158,6 +171,11 @@ wrote 114 tool(s) to shop.camtools (6 skipped)
 verified: all 114 tool(s) in shop.camtools match the Fusion data
 ```
 
+The `.camcomponents` file is read back the same way: each holder's codes are
+ones CamCraft reads on that side, its port and body base sit at Fusion's
+gauge length, and its outline is nowhere thinner than Fusion's segments up
+to the gauge line.
+
 Any difference is printed in red as `mismatch: ...` and the run exits with
 an error - don't import that file.
 
@@ -204,7 +222,7 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
 | `--mode add\|update\|replace` | `update` (default) refreshes same-named tools; `add` renames clashes; `replace` also removes tools not in the library (unless used) |
 | `--host HOST` | CamCraft host (default `127.0.0.1`) |
 | `--camcraft-cli PATH` | `camcraft-cli` if it is not on `PATH` |
-| `--check` | verify the file by importing it into a headless CamCraft (no window) |
+| `--check` | verify the file by importing it into a headless CamCraft (no window), and have CamCraft read the `.camcomponents` file whole |
 
 ### Conversion options
 
@@ -221,7 +239,9 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
 | `--default-rpm [KIND=]RPM`, `--default-feed [KIND=]MM_MIN` | speed / feed for tools Fusion gives none (otherwise skipped); see [Default speeds](#default-speeds) |
 | `--default-vc [KIND=]M_MIN`, `--default-fz [KIND=]MM` | the same from cutting speed and chip load: rpm = v_c x 1000 / (pi x D), feed = rpm x flutes x f_z |
 | `--max-rpm RPM` | cap for an rpm computed from `--default-vc` |
-| `--strict` | fail instead of skipping tools that cannot be converted |
+| `--components [FILE]` | merge the stand-alone holders into this component library instead of a `.camcomponents` file next to the output; without FILE, into CamCraft's own (see [Stand-alone holders](#stand-alone-holders)) |
+| `--no-components` | do not convert stand-alone holders |
+| `--strict` | fail instead of skipping tools or holders that cannot be converted |
 
 ## What is converted
 
@@ -346,12 +366,64 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
   Stepdown/stepover go into a cutting data row (`unknown` material unless
   `--material` is given). With `--all-presets` every preset can become a
   row of its own, see below.
-- Stand-alone holders: holder entries (and holder-only libraries) are
-  counted and reported, not converted on their own; `--default-holder` draws
-  one on every tool that has no holder. CamCraft 0.26.0's holder library is
-  built in (BT, CAT, ER, TTS) and `.camtools` carries tools only.
+- Stand-alone holders become CamCraft tool components, see
+  [Stand-alone holders](#stand-alone-holders). `--default-holder` also draws
+  one on every tool that has no holder.
 - Vendor, product id, product link, flute count, tool material (HSS/carbide)
   and the Fusion tool number are carried over.
+
+### Stand-alone holders
+
+Fusion's stand-alone holder entries (and whole holder-only libraries, such as
+Autodesk's Haimer, SCHUNK and Haas ones) become **tool components** in
+CamCraft's user component library (CamCraft 0.28.0 and newer,
+[NeoTech/Camcraft#3645](https://github.com/NeoTech/Camcraft/issues/3645)).
+In CamCraft you then build a tool on one: the holder, a collet if it takes
+one, and the cutter, with its stick-out.
+
+They go to a `camcraft-components` file, not into the `.camtools`: a tool
+library file refuses a component that none of its tools is built from. Each
+library gets a `.camcomponents` file next to its `.camtools`. `--components`
+merges them into CamCraft's user library instead (`components.camcomponents`
+in `$CAMCRAFT_COMPONENTS`, else `~/.local/share/camcraft/components/` on
+Linux, `~/Library/Application Support/camcraft/components/` on macOS and
+`%APPDATA%\camcraft\components\` on Windows), or into the file you name.
+A merge keeps everything else in the file, and replaces a holder converted
+before (same id) with the new one.
+
+Each holder is an *adaptive item*:
+
+| CamCraft | From Fusion |
+|---|---|
+| `id` | `fusion-holder:` and the holder's `guid`, so converting again replaces it |
+| `name` | description, else product id |
+| machine side (`mcs`) | the spindle taper the name states: `BT30`..`BT50`, `CAT40`, `SK40`, `HSK-A63`, `TTS`, `PSC50` (Coromant Capto C5) ... |
+| workpiece side (`csw`) | what holds the tool, from the name: `ER16`..`ER50` for a collet chuck; `CYL d` for a shrink fit, hydraulic, milling or SCHUNK TENDO / TRIBOS / SINO / CELSIO chuck; `WELDON d` for an end mill (set screw) holder; `ARBOR d` for a shell mill holder |
+| port `CSW` | on the axis, `gaugeLength` below the gauge line (the nose face) |
+| body | the segments from the nose up to the gauge line. What Fusion draws above it (the taper, inside the spindle) is left out, as in CamCraft's built-in holders |
+
+Fusion stores neither connection: CamCraft needs both to know which collet
+or tool fits, so they are read from the name, in each vendor's pattern
+(Haimer `SK30 - D=12 mm; ... Shrink Fit Chuck`, SCHUNK
+`TRIBOS-S CAT40 D3/4"x150`, Haas `CT40 1/2" END MILL HOLDER X 2" GAGE
+LENGTH`, where `CT` is CAT). A size without a unit is read as inches only
+when it can be nothing else (a fraction, or under 2: `.375`, `3/4`); SCHUNK
+writes mm without a unit. **A holder whose name does not state both clearly
+is skipped** with the reason, in red: no taper (`MariTool ER32-2.35`), one
+CamCraft has no code for (R8, ISO30, an HSK without its form), a drill
+chuck, a broaching holder, two sizes or no unit. A wrong code would let
+CamCraft fit a tool the holder cannot take.
+
+In the test libraries 1,576 of the 1,685 holders convert. CamCraft 0.28.0
+reads all of them, fits its built-in ER collets into the ER chucks and its
+built-in cutters into the plain bores, and resolves a tool stacked on one
+(`tests/test_camcraft_live.py`).
+
+Not written: a bore stop (Fusion has none, so a cutter needs its stick-out
+stated), and a tool's own holder, which stays a drawn body on the tool (see
+*Holder* above). Building those tools from components would need the same
+codes, and a `.camtools` file with components is refused by CamCraft 0.27.0
+and older.
 
 ### Cutting data per material
 
@@ -623,8 +695,9 @@ CamCraft can now handle the tools we skip
   [#4004](https://github.com/NeoTech/Camcraft/issues/4004) (dovetails with a
   corner radius) and [#4031](https://github.com/NeoTech/Camcraft/issues/4031)
   (a cutter hand, for left-hand drills and thread mills) are still open
-- the tool kinds, material words and `.camtools` versions of CamCraft's
-  **latest release** are unchanged (what is only on main gives a skip note)
+- the tool kinds, material words, `.camtools` version and component library
+  version of CamCraft's **latest release** are unchanged (what is only on
+  main gives a skip note)
 
 If either fails, CamCraft has changed: update the converter, then update
 `BLOCKING_ISSUES` / `KNOWN_KINDS` in that test. Offline (or rate-limited) the
@@ -637,7 +710,8 @@ raises GitHub's rate limit.
 | `convert.py` | map Fusion tools to CamCraft definitions, apply CamCraft's sanity rules |
 | `lathe.py` | the same for lathe tools |
 | `camtools.py` | write the `.camtools` envelope |
-| `verify.py` | read the written file back and compare it with the Fusion source |
+| `components.py` | stand-alone holders as CamCraft tool components (`.camcomponents`) |
+| `verify.py` | read the written files back and compare them with the Fusion source |
 | `push.py` | import into CamCraft through `camcraft-cli mcp` (`--push`, `--check`) |
 | `cli.py` | command line (one library or a folder of them), coloured report |
 | `fusion_script/` | Fusion script that exports all tool libraries (runs inside Fusion, not part of the package) |

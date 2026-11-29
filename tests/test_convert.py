@@ -1750,8 +1750,9 @@ class SkipCategoryTests(unittest.TestCase):
             out = io.StringIO()
             with redirect_stdout(out), redirect_stderr(io.StringIO()):
                 self.assertEqual(main([str(src)]), 0)
-            self.assertIn("2 holders not converted", out.getvalue())
+            self.assertIn("none of its 2 holders could be converted", out.getvalue())
             self.assertFalse(src.with_suffix(".camtools").exists())
+            self.assertFalse(src.with_suffix(".camcomponents").exists())
 
     def test_all_tools_skipped_is_still_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:

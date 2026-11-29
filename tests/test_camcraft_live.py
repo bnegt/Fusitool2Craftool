@@ -22,10 +22,12 @@ import unittest
 from pathlib import Path
 
 from fusitool2craftool import camtools
+from fusitool2craftool import components as comps
 from fusitool2craftool.cli import library_files
+from fusitool2craftool.components import convert_holders
 from fusitool2craftool.convert import Options, convert
 from fusitool2craftool.fusion import load_library
-from fusitool2craftool.push import PROTOCOL_VERSION, _close, _content_text, _Session, push
+from fusitool2craftool.push import PROTOCOL_VERSION, PushError, _close, _content_text, _Session, check_components, push
 
 from .test_convert import (ARBOR, DEFAULT_SPEEDS, FIXTURES, PRIVATE, corner_chamfer, corner_rounding, holder, keyseat,
                            multi_form, radius_mill, saw, shafted, single_form, single_tooth, tapered, tool)
@@ -539,3 +541,55 @@ class TurningLiveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(CLI, "camcraft-cli not found (set CAMCRAFT_CLI)")
+class HolderComponentLiveTests(unittest.TestCase):
+    """#14: CamCraft (0.28.0 on) reads the converted holders as its own and stacks tools on them."""
+
+    def test_component_library_is_read_whole(self):
+        from .test_components import fusion_holder
+
+        rows = convert_holders([fusion_holder(), fusion_holder(guid="2", description="CT40 1/2\" END MILL HOLDER")])
+        with tempfile.TemporaryDirectory() as tmp:
+            path, _, _ = comps.write(rows.components, Path(tmp) / "h.camcomponents")
+            self.assertEqual(check_components(path, cli=CLI), 2)
+
+    def test_private_holders(self):
+        files = library_files(PRIVATE) if PRIVATE.is_dir() else []
+        rows, n = [], 0
+        for src in files:
+            try:
+                r = convert_holders(load_library(src))
+            except ValueError:
+                continue
+            rows, added, _ = comps.merge(rows, r.components)
+            n += added
+        if not rows:
+            self.skipTest("no stand-alone holders in private/")
+        with tempfile.TemporaryDirectory() as tmp:
+            path, _, _ = comps.write(rows, Path(tmp) / "all.camcomponents")
+            self.assertEqual(check_components(path, cli=CLI, timeout=300), n)
+
+    def test_a_tool_stacks_on_a_converted_holder(self):
+        from .test_components import fusion_holder
+
+        # a Ø12 shrink fit chuck, 50 mm from nose to gauge line
+        h = fusion_holder("BT30 - D=12 mm; A=50 mm - Shrink Fit Chuck", gauge=50,
+                          segments=((40, 24, 32), (10, 40, 40), (20, 31.75, 25)))
+        [row] = convert_holders([h]).components
+        with camcraft() as call:
+            solid = next(c["component"] for c in json.loads(call("list_tool_components", scope="builtin",
+                                                                 kind="solid"))["components"]
+                         if c["component"]["id"] == "builtin:tool:EM-1200-2FL")
+            solid = {**solid, "id": "em12"}
+            call("upsert_tool_component", component=row)
+            call("upsert_tool_component", component=solid)
+            fits = json.loads(call("list_tool_components", compatible_with=row["id"], scope="document"))
+            self.assertEqual([c["component"]["id"] for c in fits["components"]], ["em12"])
+            call("add_tool", name="T1", definition=solid["item"]["solid"]["tool"])
+            call("set_tool_assembly", tool="T1", links=[
+                {"component": row["id"]}, {"component": "em12", "mount": {"parent": 0, "projection_mm": 40}}])
+            stack = json.loads(call("get_tool_assembly", tool="T1"))
+        self.assertAlmostEqual(stack["gauge_len"], 90.0)  # 50 mm of holder + 40 mm of stick-out
+        self.assertTrue(stack["holder_body"])

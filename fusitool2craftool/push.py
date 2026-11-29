@@ -42,6 +42,49 @@ def push(
     if mode not in MODES:
         raise PushError(f"mode must be one of {', '.join(MODES)}")
     path = str(Path(library).resolve())
+    [result] = call([("import_tool_library", {"path": path, "mode": mode, "format": "camtools"})],
+                    port, host, cli, timeout)
+    text = _content_text(result)
+    if result.get("isError"):
+        raise PushError(f"CamCraft refused the import: {text}")
+    return text
+
+
+def check_components(library: str | Path, cli: str = "camcraft-cli", timeout: float = 60.0) -> int:
+    """Have a headless CamCraft read a component library file whole (#14).
+
+    CamCraft's own reader (``component_library::parse``) judges every row,
+    as it does when it loads the user's library. Returns how many user
+    components it lists; raises PushError with its refusal.
+    """
+    path = str(Path(library).resolve())
+    [result] = call([("list_tool_components", {"scope": "user", "library": path})], None, cli=cli,
+                    timeout=timeout)
+    text = _content_text(result)
+    if result.get("isError"):
+        raise PushError(f"CamCraft refused the component library: {text}")
+    try:
+        rows = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise PushError(f"CamCraft's answer is not JSON: {text[:200]}") from e
+    if isinstance(rows, dict):
+        rows = rows.get("components", rows.get("rows"))
+    if not isinstance(rows, list):
+        raise PushError(f"CamCraft's answer lists no components: {text[:200]}")
+    return sum(1 for r in rows if isinstance(r, dict) and r.get("scope") == "user")
+
+
+def call(
+    calls: list[tuple[str, dict]],
+    port: int | None,
+    host: str = "127.0.0.1",
+    cli: str = "camcraft-cli",
+    timeout: float = 60.0,
+) -> list[dict]:
+    """Run MCP tool calls, in order, in one CamCraft session; return their results.
+
+    ``port=None`` runs them in a headless CamCraft document.
+    """
     try:
         proc = subprocess.Popen(
             [cli, "mcp"] + ([] if port is None else ["--connect", f"{host}:{port}"]),
@@ -67,21 +110,10 @@ def push(
             },
         )
         session.notify("notifications/initialized")
-        result = session.request(
-            "tools/call",
-            {
-                "name": "import_tool_library",
-                "arguments": {"path": path, "mode": mode, "format": "camtools"},
-            },
-        )
+        return [session.request("tools/call", {"name": name, "arguments": args}) for name, args in calls]
     finally:
         timer.cancel()
         _close(proc)
-
-    text = _content_text(result)
-    if result.get("isError"):
-        raise PushError(f"CamCraft refused the import: {text}")
-    return text
 
 
 class _Session:
