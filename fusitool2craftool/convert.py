@@ -53,6 +53,7 @@ RELEASED_MATERIALS = (  # CamCraft 0.26.0
     "plywood",
     "acrylic",
     "hdpe",
+    "copper",  # CamCraft 0.28.0 (NeoTech/Camcraft#3262): unalloyed wrought copper
 )
 UNRELEASED_MATERIALS: tuple[str, ...] = ()  # words on CamCraft's main only; --unreleased-materials
 MATERIALS = RELEASED_MATERIALS + UNRELEASED_MATERIALS
@@ -74,11 +75,12 @@ PRESET_MATERIALS = (
     ("plywood", r"\bply(wood)?\b"),
     ("acrylic", r"acrylic|\bpmma\b|plexi"),
     ("hdpe", r"\bhdpe\b|\buhmw|polyethylene"),
+    ("copper", r"\bcopper\b|\bc1[01]\d00\b|\bofhc\b"),
 )
 # Materials CamCraft has no group for, or hardened grades whose numbers
 # would be wrong for the group the name also matches.
-PRESET_EXCLUDE = (r"hrc\b|hardened|tool steel|\b(p20|d2|h13)\b|titan|inconel|copper|"
-                  r"graphite|cfrp|carbon fib|composite")
+PRESET_EXCLUDE = (r"hrc\b|hardened|tool steel|\b(p20|d2|h13)\b|titan|inconel|"
+                  r"beryllium|copper alloy|\bc1[47]\d00\b|graphite|cfrp|carbon fib|composite")
 
 
 def preset_material(name) -> str | None:
@@ -102,6 +104,10 @@ LEFT_HAND_VERSION = 2
 CUTTING_STEPS_VERSION = 3
 TIP_FORM_VERSION = 6  # flat and ball taper tips, CamCraft >= 0.27.0 (#10)
 CUTTER_HAND_VERSION = 7  # a left-hand cutter (#41); CamCraft 0.28.0 and newer
+HOLE_KINDS_VERSION = 9  # a reamer or a counterbore (#9); CamCraft 0.29.0 and newer
+
+# Fed along the axis: Fusion keeps their feed in v_f_plunge or f_n.
+PLUNGE_FED = ("drill", "reamer", "counterbore")
 
 # Fusion tool type -> CamCraft kind. Types not listed are skipped by name.
 KINDS = {
@@ -119,6 +125,10 @@ KINDS = {
     "tap left hand": "tap",
     "thread mill": "thread_mill",
     "boring bar": "bore",
+    # CamCraft >= 0.29.0 (NeoTech/Camcraft#3573, our #9): a square-front
+    # reamer and a counterbore without a pilot, as Fusion draws them.
+    "reamer": "reamer",
+    "counter bore": "counterbore",
     # Undercut cutters (CamCraft >= 0.25.0, #1444): a head wider than
     # the neck that carries it. A slitting saw is a slot mill in Fusion.
     "slot mill": "t_slot",
@@ -218,8 +228,6 @@ class Conversion:
 # Fusion types without a CamCraft kind, as the report names them. With KINDS
 # and unsupported_category() this covers all 40 types of Autodesk's schema (#19).
 FAMILIES = {
-    "reamer": "reamer",  # NeoTech/Camcraft#897
-    "counter bore": "counterbore",  # NeoTech/Camcraft#897
     "form mill": "form mill",  # CamCraft's Form kind is a lathe form gauge
     "circle segment barrel": "circle segment mill",
     "circle segment lens": "circle segment mill",
@@ -457,6 +465,13 @@ def convert_tool(entry: dict, options: Options, presets_report: Counter | None =
         else:
             d["tip_angle"] = angle
             _warn_flat_tip(length, warnings)
+    elif kind in ("reamer", "counterbore"):
+        # Fusion states no lead chamfer and no pilot for either: CamCraft's
+        # square front (tip_angle, tip_diameter and width all 0).
+        tip, tip_len = length("tip-diameter"), length("tip-length")
+        if (tip and tip > 0) or (tip_len and tip_len > 0):
+            warnings.append(f"Fusion's tip ({tip or 0:g} mm across, {tip_len or 0:g} mm long) is not written: "
+                            f"CamCraft gets a {ftype} with a square front")
     elif kind == "tap":
         pitch = length("TP")
         if not pitch or pitch <= 0:
@@ -1070,6 +1085,8 @@ def _version_for(d: dict) -> int:
         v = max(v, TIP_FORM_VERSION)
     if d.get("cutter_hand") == "left":
         v = max(v, CUTTER_HAND_VERSION)
+    if d.get("kind") in ("reamer", "counterbore"):
+        v = max(v, HOLE_KINDS_VERSION)
     for row in d.get("cutting_data", []):
         if "stepdown" in row or "stepover" in row or (
             row["material"] == "unknown" and (row["rpm"], row["feed"]) != (d["rpm"], d["feed"])
@@ -1368,7 +1385,7 @@ def preset_feed(preset: dict, kind: str, pitch: float, unit: float) -> tuple[flo
     vf = _num(preset.get("v_f"))
     if vf and vf > 0:
         return vf * unit, "v_f"
-    if kind == "drill":
+    if kind in PLUNGE_FED:
         plunge = _num(preset.get("v_f_plunge"))
         if plunge and plunge > 0:
             return plunge * unit, "v_f_plunge"

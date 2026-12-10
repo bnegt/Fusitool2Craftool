@@ -1431,8 +1431,8 @@ class LeftHandTests(unittest.TestCase):
         self.assertEqual(result.tools[0]["definition"]["cutter_hand"], "left")
 
     def test_other_families_keep_their_name(self):
-        result = convert([tool("reamer", geometry={"HAND": False})])
-        self.assertEqual(result.skipped[0].category, "reamer")
+        result = convert([tool("circle segment barrel", geometry={"HAND": False})])
+        self.assertEqual(result.skipped[0].category, "circle segment mill")
 
     def test_output_check_reads_the_hand(self):
         d, result = one(tool("drill", geometry={"SIG": 118, "HAND": True}))
@@ -1694,6 +1694,50 @@ class UndercutShankTests(unittest.TestCase):
         self.assertIsNone(r.skipped[0].category)
 
 
+class HoleKindTests(unittest.TestCase):
+    """#9: reamers and counterbores, CamCraft 0.29.0's kinds (NeoTech/Camcraft#3573)."""
+
+    def test_square_front_reamer_and_counterbore(self):
+        # SGS "2.0 REAMER 4FL SER 201 2x12.7x44" and HARVEY 23430, a 15/32" counterbore
+        reamer = tool("reamer", geometry={"DC": 2, "LCF": 12.7, "LB": 20, "OAL": 44, "SFDM": 3, "NOF": 4, "SIG": 0,
+                                          "tip-diameter": 0, "tip-length": 0})
+        cbore = tool("counter bore", unit="inches", geometry={"DC": 0.4687, "LCF": 0.5, "LB": 1, "OAL": 2.5,
+                                                              "SFDM": 0.5, "NOF": 3, "tip-diameter": 0})
+        result = convert([reamer, cbore])
+        self.assertEqual((result.skipped, result.version), ([], 9))
+        by_kind = {t["definition"]["kind"]: t["definition"] for t in result.tools}
+        r, c = by_kind["reamer"], by_kind["counterbore"]
+        self.assertEqual((r["kind"], r["diameter"], r["tip_angle"], r["width"]), ("reamer", 2.0, 0.0, 0.0))
+        self.assertEqual((c["kind"], c["diameter"], c["tip_angle"], c["width"]), ("counterbore", 11.90498, 0.0, 0.0))
+        self.assertNotIn("tip_diameter", r)
+        for t in result.tools:
+            self.assertEqual(compare(t["definition"], result.sources[t["name"]], result.options), [])
+
+    def test_feed_along_the_axis(self):
+        # Fusion keeps a reamer's feed in v_f_plunge, as a drill's
+        e = tool("reamer", presets=[{"name": "Default preset", "n": 5000, "v_f": 0, "v_f_plunge": 50}])
+        d, = (t["definition"] for t in convert([e]).tools)
+        self.assertEqual((d["rpm"], d["feed"]), (5000, 50))
+        self.assertEqual(compare(d, e), [])
+        e = tool("counter bore", presets=[{"name": "p", "n": 1000, "f_n": 0.1}])
+        d, = (t["definition"] for t in convert([e]).tools)
+        self.assertEqual(d["feed"], 100)
+
+    def test_a_stated_tip_is_not_written(self):
+        result = convert([tool("counter bore", geometry={"tip-diameter": 3, "tip-length": 2})])
+        self.assertTrue(any("square front" in w for w in result.warnings))
+
+    def test_older_file_version_is_caught(self):
+        result = convert([tool("reamer")])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = camtools.write(result, Path(tmp) / "r.camtools")
+            doc = json.loads(path.read_text())
+            self.assertEqual(doc["version"], 9)
+            self.assertEqual(verify_file(path, result), [])
+            path.write_text(json.dumps({**doc, "version": 8}))
+            self.assertTrue(any("needs 9" in p for p in verify_file(path, result)))
+
+
 class SkipCategoryTests(unittest.TestCase):
     def test_roundover_named(self):
         r = convert([
@@ -1765,10 +1809,10 @@ class SkipCategoryTests(unittest.TestCase):
         r = convert([tool("dovetail mill", geometry={"DC": 20, "SFDM": 10, "TA": 0})])
         self.assertIn("taper angle (TA)", r.skipped[0].reason)
 
-    def test_reamer_counterbore_form_mill_named(self):
-        r = convert([tool("reamer"), tool("counter bore"), tool("form mill"), tool("probe")])
+    def test_form_mill_and_probe_named(self):
+        r = convert([tool("form mill"), tool("probe")])
         # a form mill has a CamCraft kind: without an outline it is only missing data (#52)
-        self.assertEqual([s.category for s in r.skipped], ["reamer", "counterbore", None, "probe"])
+        self.assertEqual([s.category for s in r.skipped], [None, "probe"])
 
     def test_missing_speeds_name_no_family(self):
         # Fusion's metric milling sample: a tapered and a radius mill skipped for
@@ -1810,7 +1854,7 @@ class SkipCategoryTests(unittest.TestCase):
     def test_all_tools_skipped_is_still_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "lib.json"
-            src.write_text(json.dumps({"data": [tool("reamer")]}))
+            src.write_text(json.dumps({"data": [tool("probe")]}))
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(main([str(src)]), 1)
 
@@ -1928,6 +1972,9 @@ class PresetRowTests(unittest.TestCase):
             "440C (30-40hrc) Stainless": None,
             "6AL-4V Titanium": None,             # no CamCraft group
             "Aluminum/Copper/Brass": None,       # ambiguous
+            "Copper": "copper",                  # CamCraft 0.28.0
+            "C11000 (ETP)": "copper",
+            "Beryllium Copper": None,            # an alloy: not the copper row
             "Default preset": None,
         }
         for name, want in cases.items():
