@@ -229,7 +229,7 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
 | Option | Meaning |
 |---|---|
 | `--preset NAME` | Fusion preset to take rpm/feed from (default: each tool's first) |
-| `--material WORD` | CamCraft material the chosen preset is for: `aluminium_6061`, `mild_steel`, `stainless_304`, `grey_cast_iron`, `brass`, `plastics_pom`, `softwood`, `hardwood`, `mdf`, `plywood`, `acrylic`, `hdpe` |
+| `--material WORD` | CamCraft material the chosen preset is for: `aluminium_6061`, `mild_steel`, `stainless_304`, `grey_cast_iron`, `brass`, `plastics_pom`, `softwood`, `hardwood`, `mdf`, `plywood`, `acrylic`, `hdpe`, `copper` (CamCraft 0.28.0 and newer) |
 | `--all-presets` | also write one cutting data row per Fusion preset whose name names a CamCraft material (see [Cutting data per material](#cutting-data-per-material)) |
 | `--unreleased-materials` | allow material words that are only on CamCraft's main, which its latest release refuses (none at the moment) |
 | `--holder-d MM`, `--holder-len MM` | holder size for tools with no holder in Fusion (default 50 x 40) |
@@ -492,11 +492,13 @@ becomes a cutting data row for that material, so one file carries them all:
 | brass | `brass` |
 | POM, acetal, Delrin, plastic | `plastics_pom` |
 | softwood/hardwood, MDF, plywood, acrylic, HDPE | `softwood`, `hardwood`, `mdf`, `plywood`, `acrylic`, `hdpe` |
+| copper, C11000/C10100, OFHC (not beryllium copper or other copper alloys) | `copper` (CamCraft 0.28.0 and newer) |
 
 Fusion's own preset material field is empty in nearly every library, so the
 name is the only lead, and nothing is guessed: a name naming two materials
 ("Aluminum/Copper/Brass"), a hardened grade ("P20 (30-40 HRC) tool steel",
-"440C (30-40 HRC)"), titanium, copper, graphite or composites gives no row.
+"440C (30-40 HRC)"), titanium, a copper alloy, graphite or composites gives
+no row.
 The first preset for a material wins. Every preset that does not become a
 row is listed with the reason (`unmatched`, `duplicate <material>`,
 `no speeds`, or needs a newer CamCraft), counted over the library.

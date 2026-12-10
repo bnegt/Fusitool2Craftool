@@ -6,15 +6,15 @@ download them into `private/test-libraries/` (git-ignored). The tests then
 convert and verify every one of them (`PrivateLibraryTests` in
 `tests/test_convert.py`).
 
-Last checked 2026-11-27 (with default speeds): 75 libraries convert, 137,328
-tools written, all verified and accepted by CamCraft 0.27.0 (with and without
-`--all-presets`): 27 of the sources below with 7,870 tools, 8 of Fusion's own
-samples with 699, and 40 of
-[Autodesk's vendor libraries](#autodesks-vendor-libraries) with 128,759. The
-others convert to nothing: `OMAX.json` (one waterjet), Fusion's two cutting
-head samples, six holder libraries and three probe libraries. Since #14 the stand-alone
-holders of all libraries become tool components: 1,576 of 1,685, all read by
-CamCraft 0.28.0 (2026-11-29).
+Last checked 2026-12-10 (with default speeds), with CamCraft 0.30.0: the 40
+[Autodesk vendor libraries](#autodesks-vendor-libraries) that convert give
+131,774 tools, and 24 of the sources below give 7,729. All of them are verified
+and accepted by CamCraft 0.30.0. Fusion's own samples (8 libraries with 699
+tools, accepted by CamCraft 0.27.0 on 2026-11-27) were not checked again. The
+others convert to no tools: `OMAX.json` (one waterjet), Fusion's two cutting
+head samples, six holder libraries and three probe libraries. Since #14 the
+stand-alone holders of all libraries become tool components: 1,576 of 1,685,
+all read by CamCraft 0.28.0 (2026-11-29) and 0.30.0.
 
 ## Sources
 
@@ -67,22 +67,22 @@ python3 tests/get_autodesk_libraries.py --update       # again, after a vendor's
 ```
 
 The site had no file for 7 of them (it answers "Failed to download file").
-Counts on 2026-11-26; "Convert" is without defaults (a catalog without speeds,
+Counts on 2026-12-10; "Convert" is without defaults (a catalog without speeds,
 or with only placeholder or default speeds, gives none), "With defaults" uses the tests' default speeds:
 
 | Library (catalogue name) | Entries | Convert | With defaults | Mostly |
 |---|---|---|---|---|
 | Harvey Tool/End Mills | 11,937 | 0 | 11,936 | flat end mill, ball end mill, bull nose end mill |
-| Harvey Tool/Holemaking and Threading | 3,959 | 0 | 3,514 | drill, form mill, spot drill |
-| Harvey Tool/Specialty Profiles | 7,866 | 0 | 6,585 | slot mill, chamfer mill, form mill |
+| Harvey Tool/Holemaking and Threading | 3,959 | 0 | 3,868 | drill, form mill, spot drill |
+| Harvey Tool/Specialty Profiles | 7,866 | 0 | 6,957 | slot mill, chamfer mill, form mill |
 | Helical Solutions/End Mills | 6,007 | 0 | 6,007 | bull nose end mill, flat end mill, ball end mill |
 | Helical Solutions/Specialty Profiles | 190 | 0 | 190 | chamfer mill, spot drill |
 | BitsBits/BitsBits Cutting Tools | 62 | 62 | 62 | flat end mill, tapered mill, ball end mill |
 | IMCO/Solid End Mills Metric | 1,635 | 1,631 | 1,635 | bull nose end mill, flat end mill, ball end mill |
 | IMCO/Solid End Mills Imperial | 3,243 | 3,243 | 3,243 | bull nose end mill, flat end mill, ball end mill |
-| SGS Kyocera/SGS Carbide Tools Metric | 4,906 | 0 | 4,893 | drill, flat end mill, bull nose end mill |
-| SGS Kyocera/SGS Carbide Tools Imperial | 7,049 | 0 | 7,022 | bull nose end mill, flat end mill, ball end mill |
-| Haas Tooling/Haas Tooling | 3,013 | 158 | 2,972 | drill, bull nose end mill, tap right hand |
+| SGS Kyocera/SGS Carbide Tools Metric | 4,906 | 0 | 4,906 | drill, flat end mill, bull nose end mill |
+| SGS Kyocera/SGS Carbide Tools Imperial | 7,049 | 0 | 7,049 | bull nose end mill, flat end mill, ball end mill |
+| Haas Tooling/Haas Tooling | 3,013 | 158 | 3,013 | drill, bull nose end mill, tap right hand |
 | Haas Tooling/Haas Holders | 404 | 0 | 0 | holder |
 | Haimer/Haimer Holders | 557 | 0 | 0 | holder |
 | SwiftCARB/End Mills | 23,574 | 0 | 23,571 | bull nose end mill, flat end mill, ball end mill |
@@ -95,11 +95,11 @@ or with only placeholder or default speeds, gives none), "With defaults" uses th
 | Tormach/Tormach - PCNC 440, PCNC 770 - Starter | 20 | 16 | 16 | flat end mill, holder, spot drill |
 | Tormach/Tormach - PCNC 1100 - Starter | 20 | 16 | 16 | flat end mill, holder, spot drill |
 | Sandvik Coromant/Solid End Mills | 2,876 | 0 | 2,869 | bull nose end mill, flat end mill, ball end mill |
-| Sandvik Coromant/Solid Hole Making | 4,315 | 0 | 4,085 | tap right hand, drill, reamer |
+| Sandvik Coromant/Solid Hole Making | 4,315 | 0 | 4,315 | tap right hand, drill, reamer |
 | Guhring/Solid Hole Making | 20,121 | 0 | 20,121 | drill, center drill, spot drill |
 | NexGen Tooling/NexGen Tooling | 3,981 | 0 | 3,981 | bull nose end mill, flat end mill, ball end mill |
-| Garr Tool/Garr Tool | 11,092 | 0 | 10,527 | drill, bull nose end mill, flat end mill |
-| Valor Holemaking/Valor Holemaking | 2,251 | 0 | 2,117 | drill, form mill, chamfer mill |
+| Garr Tool/Garr Tool | 11,092 | 0 | 11,092 | drill, bull nose end mill, flat end mill |
+| Valor Holemaking/Valor Holemaking | 2,251 | 0 | 2,217 | drill, form mill, chamfer mill |
 | OSG/End Mills | 259 | 259 | 259 | flat end mill |
 | Dormer Pramet/Dormer Pramet | - | - | - | not available |
 | Kennametal/Kennametal | - | - | - | not available |
@@ -124,16 +124,16 @@ or with only placeholder or default speeds, gives none), "With defaults" uses th
 | Ingersoll/Turning Metric/Turning Metric | - | - | - | not available |
 | Widia/Turning Imperial/Turning Imperial | - | - | - | not available |
 | Widia/Turning Metric/Turning Metric | - | - | - | not available |
-| **Total** | **134,498** | **10,520** | **128,759** | |
+| **Total** | **134,498** | **10,520** | **131,774** | |
 
 The tools skipped even with defaults, by family (no CamCraft type or shape):
-undercut form mill 947; reamer 876; counterbore 434;
-dovetail with a corner radius 372; probe 22; roundover bit 10; round grooving
-tool 5. Skipped for their Fusion data, with no family (#52): form mills whose
-outline is missing or runs back on itself 134; tapered mill without a taper
-angle 1; other 5.
-The 1,333 left-hand cutters (Guhring's drills and center drills, Harvey's
-tri-form thread mills) convert since #41.
+undercut form mill 927; probe 22; roundover bit 10; round grooving tool 5.
+Skipped for their Fusion data, with no family (#52): form mills whose outline
+is missing or runs back on itself 124; thread mills stored as form mills
+without an outline 10; undercut cutters whose neck is as wide as the head 3;
+no flute length 2; tapered mill without a taper angle 1. Since the last count
+these convert: the 1,333 left-hand cutters (#41), the 372 dovetails with a
+corner radius (#29), and the 876 reamers and 434 counterbores (#9).
 
 ## Fusion tool types covered
 

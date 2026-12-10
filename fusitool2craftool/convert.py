@@ -53,6 +53,7 @@ RELEASED_MATERIALS = (  # CamCraft 0.26.0
     "plywood",
     "acrylic",
     "hdpe",
+    "copper",  # CamCraft 0.28.0 (NeoTech/Camcraft#3262): unalloyed wrought copper
 )
 UNRELEASED_MATERIALS: tuple[str, ...] = ()  # words on CamCraft's main only; --unreleased-materials
 MATERIALS = RELEASED_MATERIALS + UNRELEASED_MATERIALS
@@ -74,11 +75,12 @@ PRESET_MATERIALS = (
     ("plywood", r"\bply(wood)?\b"),
     ("acrylic", r"acrylic|\bpmma\b|plexi"),
     ("hdpe", r"\bhdpe\b|\buhmw|polyethylene"),
+    ("copper", r"\bcopper\b|\bc1[01]\d00\b|\bofhc\b"),
 )
 # Materials CamCraft has no group for, or hardened grades whose numbers
 # would be wrong for the group the name also matches.
-PRESET_EXCLUDE = (r"hrc\b|hardened|tool steel|\b(p20|d2|h13)\b|titan|inconel|copper|"
-                  r"graphite|cfrp|carbon fib|composite")
+PRESET_EXCLUDE = (r"hrc\b|hardened|tool steel|\b(p20|d2|h13)\b|titan|inconel|"
+                  r"beryllium|copper alloy|\bc1[47]\d00\b|graphite|cfrp|carbon fib|composite")
 
 
 def preset_material(name) -> str | None:

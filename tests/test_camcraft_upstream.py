@@ -41,12 +41,13 @@ HOLDER_TRACKING = "https://github.com/bnegt/Fusitool2Craftool/issues/14"
 # (issue -> (path, marker)); none is waited for now.
 RELEASE_MARKERS: dict[int, tuple[str, str]] = {}
 
-# CamCraft's ToolKind variants as of v0.29.0.
+# CamCraft's ToolKind variants as of v0.30.0. Torch, Waterjet and Laser are
+# cutting heads: Fusion's are skipped, not cutters (see the README).
 KNOWN_KINDS = {
     "EndMill", "BallNose", "BullNose", "Drill", "Tap", "Bore", "Turning",
     "Groove", "Thread", "Form", "Taper", "Probe", "Torch", "Waterjet",
     "Electrode", "ThreadMill", "ThreadMillSingle", "Wire", "TSlot",
-    "Keyseat", "Dovetail", "Lollipop", "FormMill", "Reamer", "Counterbore",
+    "Keyseat", "Dovetail", "Lollipop", "FormMill", "Reamer", "Counterbore", "Laser",
 }
 
 

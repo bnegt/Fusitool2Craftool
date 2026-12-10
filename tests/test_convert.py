@@ -1972,6 +1972,9 @@ class PresetRowTests(unittest.TestCase):
             "440C (30-40hrc) Stainless": None,
             "6AL-4V Titanium": None,             # no CamCraft group
             "Aluminum/Copper/Brass": None,       # ambiguous
+            "Copper": "copper",                  # CamCraft 0.28.0
+            "C11000 (ETP)": "copper",
+            "Beryllium Copper": None,            # an alloy: not the copper row
             "Default preset": None,
         }
         for name, want in cases.items():
