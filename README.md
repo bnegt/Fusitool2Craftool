@@ -197,7 +197,7 @@ Other tools that cannot be converted ([Not converted](#not-converted)) are
 listed in red the same way. A tool CamCraft has no type or shape for gets its
 family, and it is counted in the summary line: reamers, counterbores,
 undercut form mills, roundover bits, circle segment mills,
-corner radius dovetail mills, probes, holder parts, cutting and additive heads,
+probes, holder parts, cutting and additive heads,
 and some lathe tools. A tool skipped for its Fusion data (no speeds, a missing
 length, an outline that can't be read) has no family and is not in the
 summary: CamCraft has a type for it, and better data converts it, for example
@@ -260,7 +260,7 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
 | slot mill, slitting saw | `t_slot` (`keyseat` if the name says keyseat/Woodruff) |
 | lollipop mill | `lollipop` |
 | turning general / boring / grooving / threading | `turning` / `bore` / `groove` / `thread` (see [Lathe tools](#lathe-tools)) |
-| dovetail mill | `dovetail` (angle 90 - `TA`: Fusion measures off the axis, CamCraft off the bottom face); with a corner radius it is skipped |
+| dovetail mill | `dovetail` (angle 90 - `TA`: Fusion measures off the axis, CamCraft off the bottom face); with a corner radius `RE` as `corner_r` (CamCraft 0.29.0 and newer: older ones read it as sharp, its flank too thin) |
 
 - Inch libraries are converted to mm (CamCraft only reads mm).
 - Stick-out: flute length `LCF`, shank length `LB - LCF`. CamCraft has one
@@ -641,7 +641,7 @@ with a form mill yet** (it does not offer them).
 | form mill whose outline narrows going up, runs back on itself or is not stated | CamCraft 0.27.0's form mill has no undercut ([NeoTech/Camcraft#896](https://github.com/NeoTech/Camcraft/issues/896)). Left-hand and tapered (NPT) thread mills stored as form mills do not convert either ([#37](https://github.com/bnegt/Fusitool2Craftool/issues/37)) |
 | internal and face grooving, round grooving, internal threading tools | CamCraft's blade and threading insert are outside tools, and its blade is square |
 | threading tools without a pitch (`TP`) or with a form other than 60 degrees | no known V width ([#20](https://github.com/bnegt/Fusitool2Craftool/issues/20)) |
-| dovetail mill with a corner radius | CamCraft's dovetail has a sharp corner. Fusion's `DC` is at the top of the radius, so CamCraft's whole flank would be too thin (up to 1.3 mm in vendor libraries) and it would miss a gouge ([NeoTech/Camcraft#4004](https://github.com/NeoTech/Camcraft/issues/4004)) |
+| dovetail mill whose corner radius reaches over its head, or past where its flank meets the neck | CamCraft refuses such a head |
 | a right-hand tap whose `HAND` says left-hand | it contradicts itself; correct one of the two in Fusion |
 | circle segment mill (barrel, lens, oval, taper) | CamCraft has no kind for them |
 | probe | not a cutter |
@@ -722,9 +722,7 @@ CamCraft can now handle the tools we skip
   (V-bit tip diameter),
   [#896](https://github.com/NeoTech/Camcraft/issues/896) (undercut form mills),
   [#897](https://github.com/NeoTech/Camcraft/issues/897) (reamers,
-  counterbores),
-  [#4004](https://github.com/NeoTech/Camcraft/issues/4004) (dovetails with a
-  corner radius) are still open
+  counterbores) are still open
 - the tool kinds, material words, `.camtools` version and component library
   version of CamCraft's **latest release** are unchanged (what is only on
   main gives a skip note)
