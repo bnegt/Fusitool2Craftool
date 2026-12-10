@@ -195,7 +195,7 @@ NOT IMPORTED: 1 form mill, 1 roundover bit - CamCraft has no tool type for them,
 
 Other tools that cannot be converted ([Not converted](#not-converted)) are
 listed in red the same way. A tool CamCraft has no type or shape for gets its
-family, and it is counted in the summary line: reamers, counterbores,
+family, and it is counted in the summary line:
 undercut form mills, roundover bits, circle segment mills,
 probes, holder parts, cutting and additive heads,
 and some lathe tools. A tool skipped for its Fusion data (no speeds, a missing
@@ -257,6 +257,7 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
 | form mill named thread mill | `thread_mill`, or `thread_mill_single` with one tooth, if its outline is a straight 60 degree cutter (see below) |
 | corner chamfer end mill | `bull_nose` (an approximation, see below) |
 | boring bar | `bore` |
+| reamer, counter bore | `reamer`, `counterbore` (CamCraft 0.29.0 and newer, see [Reamers and counterbores](#reamers-and-counterbores)) |
 | slot mill, slitting saw | `t_slot` (`keyseat` if the name says keyseat/Woodruff) |
 | lollipop mill | `lollipop` |
 | turning general / boring / grooving / threading | `turning` / `bore` / `groove` / `thread` (see [Lathe tools](#lathe-tools)) |
@@ -452,6 +453,25 @@ CamCraft cuts with a left-hand cutter only where the spindle runs backwards
 A left-hand tap is unchanged: it keeps `thread_hand: "left"`, the tap's own
 hand, which CamCraft's tapping cycle reverses for.
 
+### Reamers and counterbores
+
+Fusion reamers and counter bores become CamCraft's `reamer` and `counterbore`
+([#9](https://github.com/bnegt/Fusitool2Craftool/issues/9),
+[NeoTech/Camcraft#3573](https://github.com/NeoTech/Camcraft/issues/3573)).
+The file then says `.camtools` version 9, which **needs CamCraft 0.29.0 or
+newer**. Their feed is the plunge feed, as for a drill (`v_f_plunge`, or
+`f_n` x `n`).
+
+Fusion states no lead chamfer for a reamer and no pilot for a counterbore, so
+both are written with a square front. A tip diameter or tip length that Fusion
+does state is not written; the tool gets a warning that says so. In CamCraft a
+Drill operation reams with a reamer (`G85` on a Fanuc post: feed in, feed out)
+and plunges a counterbore once. A counterbore wider than the hole needs the
+operation's depth (`bottom_z`); without it CamCraft refuses the toolpath.
+
+Harvey's spiral reamers are stored in Fusion as form mills, and are still
+written as form mills ([Form mills](#form-mills-and-radius-mills)).
+
 `tests/test_camcraft_live.py` checks it in CamCraft: the hand comes back on
 export, a left-hand drill never posts, and a left-hand thread mill posts M4
 (with M3 for the right-hand drill before it).
@@ -637,7 +657,6 @@ with a form mill yet** (it does not offer them).
 | Fusion tool | Why |
 |---|---|
 | roundover bit (ball, bull nose or flat end mill with a radius over D/2) | its `DC` says nothing of the pilot or the head; a radius mill converts ([Form mills](#form-mills-and-radius-mills)) |
-| reamer, counterbore | CamCraft has no kind for them ([NeoTech/Camcraft#897](https://github.com/NeoTech/Camcraft/issues/897)) |
 | form mill whose outline narrows going up, runs back on itself or is not stated | CamCraft 0.27.0's form mill has no undercut ([NeoTech/Camcraft#896](https://github.com/NeoTech/Camcraft/issues/896)). Left-hand and tapered (NPT) thread mills stored as form mills do not convert either ([#37](https://github.com/bnegt/Fusitool2Craftool/issues/37)) |
 | internal and face grooving, round grooving, internal threading tools | CamCraft's blade and threading insert are outside tools, and its blade is square |
 | threading tools without a pitch (`TP`) or with a form other than 60 degrees | no known V width ([#20](https://github.com/bnegt/Fusitool2Craftool/issues/20)) |
@@ -670,7 +689,7 @@ python3 -m unittest discover -s tests -t .
 Put your own Fusion libraries in `private/` (git-ignored), for example a whole
 ExportAllToolLibraries export; subfolders are searched. The tests then also
 check that every library converts and verifies, and that any skipped tool
-belongs to a named unsupported family (form mill, reamer, ...). That
+belongs to a named unsupported family (probe, circle segment mill, ...). That
 last check leaves out `private/test-libraries/`, the place for other people's
 libraries.
 
@@ -720,9 +739,8 @@ CamCraft can now handle the tools we skip
 
 - CamCraft issues [#895](https://github.com/NeoTech/Camcraft/issues/895)
   (V-bit tip diameter),
-  [#896](https://github.com/NeoTech/Camcraft/issues/896) (undercut form mills),
-  [#897](https://github.com/NeoTech/Camcraft/issues/897) (reamers,
-  counterbores) are still open
+  and [#896](https://github.com/NeoTech/Camcraft/issues/896) (undercut form
+  mills) are still open
 - the tool kinds, material words, `.camtools` version and component library
   version of CamCraft's **latest release** are unchanged (what is only on
   main gives a skip note)

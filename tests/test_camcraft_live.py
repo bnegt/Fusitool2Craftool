@@ -687,3 +687,43 @@ class LeftHandLiveTests(unittest.TestCase):
         starts = {m for _, m in spindle}
         self.assertEqual(starts, {"M3", "M4"}, nc)  # the drill turns forward, the thread mill backward
         self.assertEqual(len({t for t, m in spindle if m == "M4"} & {t for t, m in spindle if m == "M3"}), 0, nc)
+
+
+@unittest.skipUnless(CLI, "camcraft-cli not found (set CAMCRAFT_CLI)")
+class HoleKindLiveTests(unittest.TestCase):
+    """#9: a reamer reams and a counterbore plunges (CamCraft 0.29.0 and newer)."""
+
+    def test_ream_after_the_drill_and_counterbore_to_a_depth(self):
+        lib = convert([tool("drill", description="D", geometry={"DC": 4, "SFDM": 4, "LCF": 50, "LB": 60, "SIG": 118}),
+                       tool("reamer", description="R", geometry={"DC": 4.2, "SFDM": 4.2, "LCF": 30, "LB": 60, "NOF": 4}),
+                       tool("counter bore", description="CB", geometry={"DC": 8, "SFDM": 8, "LCF": 20, "LB": 60})])
+        self.assertEqual((lib.version, lib.skipped), (9, []))
+        with tempfile.TemporaryDirectory() as tmp, camcraft() as call:
+            tmp = Path(tmp)
+            plate_with_hole(tmp / "part.stl", 4.2, 14)
+            call("load_machine", builtin="VMC 3-axis")
+            call("import_model", path=str(tmp / "part.stl"), name="part")
+            call("set_stock", box={"dx": 30, "dy": 30, "dz": 14})
+            report = json.loads(call("import_tool_library", path=str(camtools.write(lib, tmp / "l.camtools")),
+                                     mode="add", format="camtools"))
+            self.assertEqual(sorted(report["added"]), ["CB", "D", "R"])
+            # the counterbore is wider than the hole: CamCraft asks for its depth
+            call("add_operation", kind="drill", name="Cb", tool="CB", source="part", params={})
+            call("detect_holes", name="Cb")
+            with self.assertRaisesRegex(AssertionError, "state the counterbore depth"):
+                call("generate", name="Cb")
+            call("add_operation", kind="drill", name="Cb2", tool="CB", source="part", params={"bottom_z": 10})
+            call("detect_holes", name="Cb2")
+            call("generate", name="Cb2")
+            for name in ("Cb", "Cb2"):
+                call("delete_operation", name=name)
+            for name, t in (("Dr", "D"), ("Re", "R")):
+                call("add_operation", kind="drill", name=name, tool=t, source="part", params={})
+                call("detect_holes", name=name)
+                call("generate", name=name)
+            call("post", post="Fanuc", output=str(tmp / "p.nc"))
+            nc = (tmp / "p.nc").read_text()
+        reaming = nc[nc.index("REAMER"):]
+        self.assertIn("G85", reaming, nc)  # feed in, feed out
+        self.assertNotIn("G83", reaming, nc)
+

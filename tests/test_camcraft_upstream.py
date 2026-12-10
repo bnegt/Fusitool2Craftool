@@ -2,7 +2,7 @@
 
 Runs first in the suite (alphabetical order). It asks GitHub whether the
 CamCraft issues that block the tool types we skip or write short of the real
-cutter (V-bit tips, undercut form mills, reamer, counterbore) are still open, and whether
+cutter (V-bit tips, undercut form mills) are still open, and whether
 CamCraft's tool kinds changed. When one fails, CamCraft may now support tools
 we skip: see
 https://github.com/bnegt/Fusitool2Craftool/issues/1
@@ -25,28 +25,28 @@ TRACKING = "https://github.com/bnegt/Fusitool2Craftool/issues/1"
 BLOCKING_ISSUES = {
     895: "V-bits with a tip diameter (written sharp: CamCraft 0.27.0 has a flat tip, but no operation cuts with it)",
     896: "undercut form mills: a CamCraft 0.27.0 form mill outline may not narrow going up (our #11)",
-    897: "reamers and counterbores (no CamCraft kind)",
 }
 
 # The latest release's file formats. A newer number may carry something a
 # Fusion field could fill. .camtools: 5 drawn cutters (#3904), 6 taper tip
 # forms (#3368), 7 cutter hand (#4031, our #41), 8 tool components and
-# assemblies (#3645). camcraft-components/1: the user component library our
+# assemblies (#3645), 9 reamer and counterbore (#3573, our #9).
+# camcraft-components/1: the user component library our
 # stand-alone holders go to (#14).
-RELEASED_CAMTOOLS_VERSION = 8  # v0.28.0: VERSION 1 .. ASSEMBLY_VERSION 8
-RELEASED_COMPONENTS_VERSION = 1  # v0.28.0: component_library.rs VERSION
+RELEASED_CAMTOOLS_VERSION = 9  # v0.29.0: VERSION 1 .. HOLE_KINDS_VERSION 9
+RELEASED_COMPONENTS_VERSION = 1  # v0.28.0 to v0.30.0: component_library.rs VERSION
 HOLDER_TRACKING = "https://github.com/bnegt/Fusitool2Craftool/issues/14"
 
 # A closed issue counts once the latest release's source holds its marker
 # (issue -> (path, marker)); none is waited for now.
 RELEASE_MARKERS: dict[int, tuple[str, str]] = {}
 
-# CamCraft's ToolKind variants as of v0.27.0.
+# CamCraft's ToolKind variants as of v0.29.0.
 KNOWN_KINDS = {
     "EndMill", "BallNose", "BullNose", "Drill", "Tap", "Bore", "Turning",
     "Groove", "Thread", "Form", "Taper", "Probe", "Torch", "Waterjet",
     "Electrode", "ThreadMill", "ThreadMillSingle", "Wire", "TSlot",
-    "Keyseat", "Dovetail", "Lollipop", "FormMill",
+    "Keyseat", "Dovetail", "Lollipop", "FormMill", "Reamer", "Counterbore",
 }
 
 

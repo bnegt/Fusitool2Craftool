@@ -12,7 +12,7 @@ import json
 import math
 from pathlib import Path
 
-from .convert import INCH, KINDS, MATERIALS, Conversion, dovetail_flank_meets, is_flat_bottom, presets_of
+from .convert import INCH, KINDS, MATERIALS, PLUNGE_FED, Conversion, dovetail_flank_meets, is_flat_bottom, presets_of
 
 TOL = 1e-3  # mm / rpm, after rounding to 6 decimals
 
@@ -44,6 +44,11 @@ def verify_file(path: str | Path, conversion: Conversion) -> list[str]:
     if left and not (isinstance(doc.get("version"), int) and doc["version"] >= 7):
         # an older reader would drop the key and post the cutter M3 (#41)
         problems.append(f"file says version {doc.get('version')!r}, but '{left[0]}' is a left-hand cutter (needs 7)")
+
+    holes = [t.get("name") for t in tools if (t.get("definition") or {}).get("kind") in ("reamer", "counterbore")]
+    if holes and not (isinstance(doc.get("version"), int) and doc["version"] >= 9):
+        # an older reader would refuse the kind word, not the version (#9)
+        problems.append(f"file says version {doc.get('version')!r}, but '{holes[0]}' is a reamer or counterbore (needs 9)")
 
     names = [t.get("name") for t in tools]
     for n in {n for n in names if names.count(n) > 1}:
@@ -620,7 +625,7 @@ def _matching_preset(entry: dict, d: dict, options=None) -> dict | None:
         elif options is not None and not _close(rpm, _expected_default(options, kind, "rpm", dia, flutes, rpm)):
             continue
         feeds = [p.get("v_f")]
-        if kind == "drill":
+        if kind in PLUNGE_FED:
             feeds.append(p.get("v_f_plunge"))
             if n is not None and _is_num(p.get("f_n")):
                 feeds.append(p["f_n"] * n)
