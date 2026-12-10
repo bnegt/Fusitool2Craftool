@@ -96,7 +96,7 @@ or with only placeholder or default speeds, gives none), "With defaults" uses th
 | Tormach/Tormach - PCNC 1100 - Starter | 20 | 16 | 16 | flat end mill, holder, spot drill |
 | Sandvik Coromant/Solid End Mills | 2,876 | 0 | 2,869 | bull nose end mill, flat end mill, ball end mill |
 | Sandvik Coromant/Solid Hole Making | 4,315 | 0 | 4,085 | tap right hand, drill, reamer |
-| Guhring/Solid Hole Making | 20,121 | 0 | 18,808 | drill, center drill, spot drill |
+| Guhring/Solid Hole Making | 20,121 | 0 | 20,121 | drill, center drill, spot drill |
 | NexGen Tooling/NexGen Tooling | 3,981 | 0 | 3,981 | bull nose end mill, flat end mill, ball end mill |
 | Garr Tool/Garr Tool | 11,092 | 0 | 10,527 | drill, bull nose end mill, flat end mill |
 | Valor Holemaking/Valor Holemaking | 2,251 | 0 | 2,117 | drill, form mill, chamfer mill |
@@ -127,11 +127,13 @@ or with only placeholder or default speeds, gives none), "With defaults" uses th
 | **Total** | **134,498** | **10,520** | **128,759** | |
 
 The tools skipped even with defaults, by family (no CamCraft type or shape):
-left-hand cutter 1,313; undercut form mill 947; reamer 876; counterbore 434;
+undercut form mill 947; reamer 876; counterbore 434;
 dovetail with a corner radius 372; probe 22; roundover bit 10; round grooving
 tool 5. Skipped for their Fusion data, with no family (#52): form mills whose
 outline is missing or runs back on itself 134; tapered mill without a taper
 angle 1; other 5.
+The 1,333 left-hand cutters (Guhring's drills and center drills, Harvey's
+tri-form thread mills) convert since #41.
 
 ## Fusion tool types covered
 

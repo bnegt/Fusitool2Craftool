@@ -3,7 +3,7 @@
 Runs first in the suite (alphabetical order). It asks GitHub whether the
 CamCraft issues that block the tool types we skip or write short of the real
 cutter (V-bit tips, undercut form mills, reamer, counterbore, corner radius
-dovetail, left-hand) are still open, and whether
+dovetail) are still open, and whether
 CamCraft's tool kinds changed. When one fails, CamCraft may now support tools
 we skip: see
 https://github.com/bnegt/Fusitool2Craftool/issues/1
@@ -28,7 +28,6 @@ BLOCKING_ISSUES = {
     896: "undercut form mills: a CamCraft 0.27.0 form mill outline may not narrow going up (our #11)",
     897: "reamers and counterbores (no CamCraft kind)",
     4004: "dovetail mills with a corner radius (our #29)",
-    4031: "left-hand drills and thread mills (our #41)",
 }
 
 # The latest release's file formats. A newer number may carry something a
@@ -41,12 +40,10 @@ RELEASED_COMPONENTS_VERSION = 1  # v0.28.0: component_library.rs VERSION
 HOLDER_TRACKING = "https://github.com/bnegt/Fusitool2Craftool/issues/14"
 
 # A closed issue counts once the latest release's source holds its marker.
-# For #4004 and #4031 that is a guess at how the fix will look: today undercut.rs
-# only writes ``corner_r: 0.0``, and tools.rs has no ``cutter_hand``. If one
-# closes and the skip stays, look.
+# For #4004 that is a guess at how the fix will look: today undercut.rs only
+# writes ``corner_r: 0.0``. If it closes and the skip stays, look.
 RELEASE_MARKERS = {
     4004: ("crates/tools/src/undercut.rs", "tool.corner_r"),
-    4031: ("crates/tools/src/tools.rs", "cutter_hand"),
 }
 
 # CamCraft's ToolKind variants as of v0.27.0.

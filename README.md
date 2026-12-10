@@ -196,7 +196,7 @@ NOT IMPORTED: 1 form mill, 1 roundover bit - CamCraft has no tool type for them,
 Other tools that cannot be converted ([Not converted](#not-converted)) are
 listed in red the same way. A tool CamCraft has no type or shape for gets its
 family, and it is counted in the summary line: reamers, counterbores,
-undercut form mills, roundover bits, left-hand cutters, circle segment mills,
+undercut form mills, roundover bits, circle segment mills,
 corner radius dovetail mills, probes, holder parts, cutting and additive heads,
 and some lathe tools. A tool skipped for its Fusion data (no speeds, a missing
 length, an outline that can't be read) has no family and is not in the
@@ -338,8 +338,8 @@ This runs `camcraft-cli mcp --connect 127.0.0.1:7777` and calls CamCraft's
   single-form cutters) gets a pitch range instead, with a warning
   ([#47](https://github.com/bnegt/Fusitool2Craftool/issues/47)): the coarsest is
   the tooth's height / 0.5413, the finest 8 x the flat of its crest, or 0.2 mm
-  if it is sharp. The maker's range may be smaller. Left-hand cutters (`HAND`
-  false, Harvey's tri-forms) are skipped: they need a reversed spindle.
+  if it is sharp. The maker's range may be smaller. Left-hand ones (`HAND`
+  false, Harvey's tri-forms) convert as [left-hand cutters](#left-hand-cutters).
 - Corner chamfer end mills become a `bull_nose`, with a warning: CamCraft has
   no chamfered corner. The corner radius is the chamfer's shorter leg (for a
   45 degree chamfer: `chamfer-width`), so the written cutter is never smaller
@@ -424,6 +424,37 @@ stated), and a tool's own holder, which stays a drawn body on the tool (see
 *Holder* above). Building those tools from components would need the same
 codes, and a `.camtools` file with components is refused by CamCraft 0.27.0
 and older.
+
+### Left-hand cutters
+
+A milling or drilling tool with `HAND` false (in Autodesk's vendor libraries:
+1,262 Guhring drills, 51 Guhring center drills and 20 Harvey tri-form thread
+mills) is written with `cutter_hand: "left"`
+([#41](https://github.com/bnegt/Fusitool2Craftool/issues/41)). The file then
+says `.camtools` version 7, which **needs CamCraft 0.28.0 or newer**: an older
+one refuses the file rather than turn the cutter forward (M3).
+
+CamCraft cuts with a left-hand cutter only where the spindle runs backwards
+(M4), and refuses it by name everywhere else
+([NeoTech/Camcraft#4031](https://github.com/NeoTech/Camcraft/issues/4031)):
+
+- A **Thread** operation with *spindle reverse* and *left-hand cutter*
+  (`cutter_left_hand`) set threads with it under M4, on a post that reverses
+  the spindle. In CamCraft 0.30.0 those are Fanuc, Haas, Mazak, Mach4,
+  Siemens 810M, Tormach PathPilot and grblHAL, and Grbl 1.1 when the machine
+  file says `spindle.direction_output: true`. The other milling posts refuse
+  the program by name, among them LinuxCNC, Mach3, FluidNC, Makera Carvera,
+  Siemens 840D, Doosan DNM and Heidenhain.
+- Every other operation, drilling included, refuses it: CamCraft has no
+  reversed drilling cycle yet. So the left-hand drills import, but cannot
+  drill. Each one gets a warning that says so.
+
+A left-hand tap is unchanged: it keeps `thread_hand: "left"`, the tap's own
+hand, which CamCraft's tapping cycle reverses for.
+
+`tests/test_camcraft_live.py` checks it in CamCraft: the hand comes back on
+export, a left-hand drill never posts, and a left-hand thread mill posts M4
+(with M3 for the right-hand drill before it).
 
 ### Cutting data per material
 
@@ -611,7 +642,7 @@ with a form mill yet** (it does not offer them).
 | internal and face grooving, round grooving, internal threading tools | CamCraft's blade and threading insert are outside tools, and its blade is square |
 | threading tools without a pitch (`TP`) or with a form other than 60 degrees | no known V width ([#20](https://github.com/bnegt/Fusitool2Craftool/issues/20)) |
 | dovetail mill with a corner radius | CamCraft's dovetail has a sharp corner. Fusion's `DC` is at the top of the radius, so CamCraft's whole flank would be too thin (up to 1.3 mm in vendor libraries) and it would miss a gouge ([NeoTech/Camcraft#4004](https://github.com/NeoTech/Camcraft/issues/4004)) |
-| left-hand cutter (`HAND` false) other than a left-hand tap | it needs a reversed spindle, and a CamCraft tool has no cutter hand: CamCraft would turn it forward ([#38](https://github.com/bnegt/Fusitool2Craftool/issues/38), [NeoTech/Camcraft#4031](https://github.com/NeoTech/Camcraft/issues/4031)) |
+| a right-hand tap whose `HAND` says left-hand | it contradicts itself; correct one of the two in Fusion |
 | circle segment mill (barrel, lens, oval, taper) | CamCraft has no kind for them |
 | probe | not a cutter |
 | waterjet, laser and plasma cutter; laser powder, laser wire and electric arc wire | cutting and additive heads, not cutters |
@@ -693,8 +724,7 @@ CamCraft can now handle the tools we skip
   [#897](https://github.com/NeoTech/Camcraft/issues/897) (reamers,
   counterbores),
   [#4004](https://github.com/NeoTech/Camcraft/issues/4004) (dovetails with a
-  corner radius) and [#4031](https://github.com/NeoTech/Camcraft/issues/4031)
-  (a cutter hand, for left-hand drills and thread mills) are still open
+  corner radius) are still open
 - the tool kinds, material words, `.camtools` version and component library
   version of CamCraft's **latest release** are unchanged (what is only on
   main gives a skip note)

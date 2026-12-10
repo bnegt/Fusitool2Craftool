@@ -1359,7 +1359,7 @@ class FormThreadMillTests(unittest.TestCase):
         taper = lambda line: [(r + (0.03 * z if 0 < z < 8 else 0), z) for r, z in line]  # noqa: E731
         uneven = lambda line: [(r, z + (0.05 if 4 < z < 4.7 else 0)) for r, z in line]  # noqa: E731
         back = lambda line: line[:-3] + [(2, 5), (3, 20)] + line[-2:]  # noqa: E731
-        for entry, why in ((multi_form({"HAND": False}), "left-hand"), (multi_form(rows=0, geometry={"LCF": 3}), "without teeth"),
+        for entry, why in ((multi_form(rows=0, geometry={"LCF": 3}), "without teeth"),
                            (multi_form(shape=taper), "not all on its diameter"), (multi_form(shape=uneven), "evenly"),
                            (multi_form(height=0.45), "high teeth"), (multi_form(flank=27.5), "60 degree"),
                            (multi_form(pitch=0.77), "no standard one"), (multi_form(shape=back), "runs back"),
@@ -1393,37 +1393,65 @@ class FormThreadMillTests(unittest.TestCase):
 
 
 class LeftHandTests(unittest.TestCase):
-    """#38: CamCraft turns every mill and drill forward."""
+    """#38, #41: a left-hand cutter states its hand, so CamCraft (0.28.0 on) turns it M4 or refuses it."""
 
     KINDS = (("drill", {"SIG": 118}), ("center drill", {"SIG": 118}), ("flat end mill", {}), ("chamfer mill", {"TA": 45}),
-             ("tap right hand", {"DC": 8, "TP": 1.25}), ("thread mill", {"DC": 10, "LCF": 15, "TP": 1.5}))
+             ("thread mill", {"DC": 10, "LCF": 15, "TP": 1.5}))
 
-    def test_left_hand_cutters_are_skipped(self):
+    def test_left_hand_cutters_state_their_hand(self):
         for type_, g in self.KINDS:
-            result = convert([tool(type_, geometry={**g, "HAND": False})])
-            self.assertEqual((result.tools, result.skipped[0].category), ([], "left-hand cutter"), type_)
-            self.assertIn("reversed spindle", result.skipped[0].reason)
+            with self.subTest(type_):
+                result = convert([tool(type_, geometry={**g, "HAND": False})])
+                self.assertEqual(result.skipped, [])
+                self.assertEqual(result.tools[0]["definition"]["cutter_hand"], "left")
+                self.assertEqual(result.version, 7)  # CUTTER_HAND_VERSION: an older reader would post M3
+                self.assertTrue(any("'spindle reverse'" in w for w in result.warnings), result.warnings)
 
-    def test_right_hand_and_unstated_convert(self):
-        for type_, g in self.KINDS:
+    def test_right_hand_and_unstated_write_no_hand(self):
+        for type_, g in self.KINDS + (("tap right hand", {"DC": 8, "TP": 1.25}),):
             for hand in ({"HAND": True}, {}):
-                self.assertEqual(convert([tool(type_, geometry={**g, **hand})]).skipped, [], type_)
+                result = convert([tool(type_, geometry={**g, **hand})])
+                self.assertEqual(result.skipped, [], type_)
+                self.assertNotIn("cutter_hand", result.tools[0]["definition"])
+                self.assertLess(result.version, 7)
 
     def test_left_hand_tap_keeps_its_hand(self):
         for hand in (False, True):
             d, _ = one(tool("tap left hand", geometry={"DC": 8, "TP": 1.25, "HAND": hand}))
             self.assertEqual(d["thread_hand"], "left")
+            self.assertNotIn("cutter_hand", d)  # a tap's hand is its thread's
+
+    def test_a_right_hand_tap_that_says_left_hand_is_refused(self):
+        result = convert([tool("tap right hand", geometry={"DC": 8, "TP": 1.25, "HAND": False})])
+        self.assertIn("right-hand tap whose HAND says left-hand", result.skipped[0].reason)
+
+    def test_thread_mill_stored_as_a_form_mill(self):
+        result = convert([multi_form({"HAND": False})])
+        self.assertEqual(result.skipped, [])
+        self.assertEqual(result.tools[0]["definition"]["cutter_hand"], "left")
 
     def test_other_families_keep_their_name(self):
         result = convert([tool("reamer", geometry={"HAND": False})])
         self.assertEqual(result.skipped[0].category, "reamer")
 
-    def test_output_check_refuses_a_left_hand_cutter(self):
+    def test_output_check_reads_the_hand(self):
         d, result = one(tool("drill", geometry={"SIG": 118, "HAND": True}))
         entry = result.sources[result.tools[0]["name"]]
         self.assertEqual(compare(d, entry, result.options), [])
         entry["geometry"]["HAND"] = False
-        self.assertTrue(any("left-hand" in p for p in compare(d, entry, result.options)))
+        self.assertTrue(any("cutter_hand" in p for p in compare(d, entry, result.options)))
+        entry["geometry"]["HAND"] = True
+        self.assertTrue(any("cutter_hand" in p for p in compare({**d, "cutter_hand": "left"}, entry, result.options)))
+
+    def test_output_check_reads_the_version(self):
+        result = convert([tool("drill", geometry={"SIG": 118, "HAND": False})])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = camtools.write(result, Path(tmp) / "lh.camtools")
+            self.assertEqual(verify_file(path, result), [])
+            doc = json.loads(path.read_text())
+            doc["version"] = 6
+            path.write_text(json.dumps(doc))
+            self.assertTrue(any("needs 7" in p for p in verify_file(path, result)))
 
 
 def shafted(type_="flat end mill", geometry=None, segments=(), **extra):

@@ -101,6 +101,7 @@ VERSION = 1
 LEFT_HAND_VERSION = 2
 CUTTING_STEPS_VERSION = 3
 TIP_FORM_VERSION = 6  # flat and ball taper tips, CamCraft >= 0.27.0 (#10)
+CUTTER_HAND_VERSION = 7  # a left-hand cutter (#41); CamCraft 0.28.0 and newer
 
 # Fusion tool type -> CamCraft kind. Types not listed are skipped by name.
 KINDS = {
@@ -237,7 +238,7 @@ FAMILIES = {
 
 
 def is_left_hand(entry: dict) -> bool:
-    """A milling or drilling tool that cuts turning backwards (#38).
+    """A milling or drilling tool that cuts turning backwards (#38): ``cutter_hand`` left (#41).
 
     A left-hand tap is one too, but CamCraft knows it (``thread_hand``).
     Lathe tools state their hand elsewhere.
@@ -252,8 +253,6 @@ def unsupported_category(entry: dict) -> str | None:
     ftype = str(entry.get("type", "")).strip().lower()
     g = entry.get("geometry") or {}
     dc, re_ = _num(g.get("DC")), _num(g.get("RE"))
-    if ftype in KINDS and is_left_hand(entry):
-        return "left-hand cutter"
     if ftype == "tapered mill":
         return "tapered ball mill" if re_ and re_ > 0 else "tapered mill"
     if (ftype in ("ball end mill", "bull nose end mill", "flat end mill", "radius mill", "form mill")
@@ -338,8 +337,8 @@ def convert_tool(entry: dict, options: Options, presets_report: Counter | None =
     if kind is None:
         raise ToolRefused(f"Fusion tool type '{ftype or '?'}' has no CamCraft counterpart yet", shape=True)
 
-    if is_left_hand(entry):
-        raise ToolRefused("left-hand cutter (HAND): it needs a reversed spindle, and CamCraft would turn it forward", shape=True)
+    if ftype == "tap right hand" and is_left_hand(entry):
+        raise ToolRefused("a right-hand tap whose HAND says left-hand: correct one of them in Fusion")
 
     if ftype.startswith("turning "):
         return _convert_lathe(entry, options, warnings, presets_report, defaults_report)
@@ -534,6 +533,10 @@ def convert_tool(entry: dict, options: Options, presets_report: Counter | None =
         d["flutes"] = int(nof)
     if ftype == "face mill":
         d["center_cutting"] = False
+    if is_left_hand(entry):
+        d["cutter_hand"] = "left"
+        warnings.append("left-hand cutter: CamCraft (0.28.0 and newer) cuts with it only in a Thread operation set to "
+                        "'spindle reverse', on a post that writes M4, and refuses it in every other operation")
     _catalog(d, entry)
 
     row = _cutting_row(preset, options, rpm, feed, unit)
@@ -1024,6 +1027,8 @@ def _version_for(d: dict) -> int:
         v = max(v, LEFT_HAND_VERSION)
     if d.get("tip_form"):
         v = max(v, TIP_FORM_VERSION)
+    if d.get("cutter_hand") == "left":
+        v = max(v, CUTTER_HAND_VERSION)
     for row in d.get("cutting_data", []):
         if "stepdown" in row or "stepover" in row or (
             row["material"] == "unknown" and (row["rpm"], row["feed"]) != (d["rpm"], d["feed"])
