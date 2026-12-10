@@ -204,7 +204,7 @@ class Conversion:
     input_tools: int = 0
     """Fusion entries that are tools (holders not counted)."""
     holders: int = 0
-    """Fusion holder entries (not converted: CamCraft imports no stand-alone holders)."""
+    """Fusion holder entries (converted on their own by components.py, #14)."""
     defaults: Counter = field(default_factory=Counter)
     """Tools whose rpm/feed came from a default: description -> tools."""
     options: Options | None = None

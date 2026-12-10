@@ -12,7 +12,9 @@ tools written, all verified and accepted by CamCraft 0.27.0 (with and without
 samples with 699, and 40 of
 [Autodesk's vendor libraries](#autodesks-vendor-libraries) with 128,759. The
 others convert to nothing: `OMAX.json` (one waterjet), Fusion's two cutting
-head samples, six holder libraries and three probe libraries.
+head samples, six holder libraries and three probe libraries. Since #14 the stand-alone
+holders of all libraries become tool components: 1,576 of 1,685, all read by
+CamCraft 0.28.0 (2026-11-29).
 
 ## Sources
 

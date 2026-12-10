@@ -1,4 +1,4 @@
-"""Command line: Fusion 360 tool library -> CamCraft .camtools."""
+"""Command line: Fusion 360 tool library -> CamCraft .camtools (and .camcomponents for its holders)."""
 
 from __future__ import annotations
 
@@ -9,15 +9,17 @@ from collections import Counter
 from pathlib import Path
 
 from . import __version__, camtools
+from . import components as comps
 from .convert import DEFAULT_KINDS, MATERIALS, RELEASED_MATERIALS, UNRELEASED_MATERIALS, Options, convert, find_holder
 from .fusion import FusionLibraryError, load_library
-from .push import MODES, PushError, push
-from .verify import verify_file
+from .push import MODES, PushError, check_components, push
+from .verify import verify_components, verify_file
 
 LIBRARY_SUFFIXES = (".json", ".tools")
 
 # convert_file outcomes: written and verified / nothing to write / error
 OK, EMPTY, FAILED = "ok", "empty", "failed"
+USER_LIBRARY = "CamCraft's user component library"  # --components without a FILE
 
 
 def _color_on(stream) -> bool:
@@ -100,11 +102,23 @@ def build_parser() -> argparse.ArgumentParser:
     conv.add_argument("--strict", action="store_true",
                       help="fail instead of skipping tools that cannot be converted")
 
+    hold = p.add_argument_group(
+        "stand-alone holders (CamCraft 0.28.0 and newer)",
+        "Fusion's stand-alone holders become CamCraft tool components, in a .camcomponents "
+        "file next to the .camtools. Their spindle taper and tool bore are read from the name; "
+        "a holder whose name does not state both is skipped.")
+    hold.add_argument("--components", nargs="?", const=USER_LIBRARY, type=str, metavar="FILE",
+                      help="merge the holders into this component library file instead (a holder of the "
+                           "same id is replaced, all else is kept); without FILE, into CamCraft's user "
+                           "component library")
+    hold.add_argument("--no-components", action="store_true", help="do not convert stand-alone holders")
+
     live = p.add_argument_group("import into a running CamCraft (optional)")
     live.add_argument("--push", type=int, metavar="PORT",
                       help="import the result into the CamCraft window started with --mcp-port PORT")
     live.add_argument("--check", action="store_true",
-                      help="verify the result by importing it into a headless CamCraft (needs camcraft-cli)")
+                      help="verify the result by importing it into a headless CamCraft, and by having it "
+                           "read the component library (needs camcraft-cli)")
     live.add_argument("--host", default="127.0.0.1", help="CamCraft host (default 127.0.0.1)")
     live.add_argument("--mode", choices=MODES, default="update",
                       help="import mode (default update: same-named tools are refreshed)")
@@ -123,6 +137,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.holders and not args.default_holder:
         print(red("error: --holders needs --default-holder NAME"), file=sys.stderr)
         return 1
+    if args.components and args.no_components:
+        print(red("error: --components and --no-components exclude each other"), file=sys.stderr)
+        return 1
+    if args.components == USER_LIBRARY:
+        where = comps.user_library_path(os.environ, "nt" if os.name == "nt" else sys.platform)
+        if where is None:
+            print(red("error: no home folder to find CamCraft's component library in; give --components FILE"),
+                  file=sys.stderr)
+            return 1
+        args.components = where
+    elif args.components:
+        args.components = Path(args.components)
     try:
         default_holder = load_holder(args) if args.default_holder is not None else None
     except (FusionLibraryError, ValueError) as e:
@@ -235,7 +261,7 @@ def print_preset_report(report: Counter, limit: int = 15) -> None:
 
 
 def convert_file(src: Path, output: Path, args, options: Options, quiet_empty: bool = False) -> str:
-    """Convert, write, verify (and optionally check/push) one library."""
+    """Convert, write, verify (and optionally check/push) one library: its tools and its holders."""
     try:
         entries = load_library(src)
     except FusionLibraryError as e:
@@ -243,6 +269,7 @@ def convert_file(src: Path, output: Path, args, options: Options, quiet_empty: b
         return FAILED
 
     result = convert(entries, options)
+    holders = None if args.no_components else comps.convert_holders(entries)
     for w in result.warnings:
         print(f"warning: {w}", file=sys.stderr)
     for s in result.skipped:
@@ -257,24 +284,40 @@ def convert_file(src: Path, output: Path, args, options: Options, quiet_empty: b
         print_preset_report(result.presets)
     for how, n in sorted(result.defaults.items(), key=lambda kv: (-kv[1], kv[0])):
         print(f"defaults: {n} {plural('tool', n)} got {how}")
-    if result.holders:
-        print(f"{result.holders} {plural('holder', result.holders)} not converted "
-              f"(CamCraft has no import for stand-alone holders; a tool's own holder is kept, "
-              f"and --default-holder uses one for tools without)")
-    if args.strict and result.skipped:
-        print(red(f"error: {len(result.skipped)} tool(s) could not be converted (--strict)"), file=sys.stderr)
+    if holders is not None:
+        for w in holders.warnings:
+            print(f"warning: holder {w}", file=sys.stderr)
+        for s in holders.skipped:
+            print(red(f"skipped [holder]: {s.name}: {s.reason}"), file=sys.stderr)
+    elif result.holders:
+        print(f"{result.holders} stand-alone {plural('holder', result.holders)} not converted (--no-components)")
+    if args.strict and (result.skipped or (holders and holders.skipped)):
+        n = len(result.skipped) + len(holders.skipped if holders else [])
+        print(red(f"error: {n} tool(s) or holder(s) could not be converted (--strict)"), file=sys.stderr)
         return FAILED
-    if not result.tools:
+
+    rows = holders.components if holders else []
+    if not result.tools and not rows:
         if not result.input_tools:
-            # a holder library (or an empty one): nothing to convert, not an error
-            print(f"no tools in {src.name} - nothing written")
+            if result.holders:
+                print(f"no tools in {src.name}, and none of its {result.holders} "
+                      f"{plural('holder', result.holders)} could be converted - nothing written")
+            else:
+                print(f"no tools in {src.name} - nothing written")
             return EMPTY
         if quiet_empty:
             print(f"no convertible tools in {src.name} (all skipped) - nothing written")
             return EMPTY
         print(red("error: no tools could be converted"), file=sys.stderr)
         return FAILED
+    if result.tools and write_tools(result, output, args) == FAILED:
+        return FAILED
+    if rows and write_holders(holders, output, args) == FAILED:
+        return FAILED
+    return OK
 
+
+def write_tools(result, output: Path, args) -> str:
     written = camtools.write(result, output)
     print(f"wrote {len(result.tools)} tool(s) to {written}"
           + (f" ({len(result.skipped)} skipped)" if result.skipped else ""))
@@ -312,6 +355,43 @@ def convert_file(src: Path, output: Path, args, options: Options, quiet_empty: b
             print(red(f"error: {e}"), file=sys.stderr)
             return FAILED
         print(f"imported into CamCraft ({args.mode}): {summary}")
+    return OK
+
+
+def write_holders(holders: comps.Components, output: Path, args) -> str:
+    """Write (or merge) the converted holders, read them back and optionally have CamCraft read the file."""
+    rows = holders.components
+    target = args.components or output.with_suffix(comps.EXTENSION)
+    try:
+        written, added, replaced = comps.write(rows, target, merge_into=bool(args.components))
+    except (OSError, ValueError) as e:
+        print(red(f"error: holders not written: {e}"), file=sys.stderr)
+        return FAILED
+    n = len(rows)
+    skipped = f" ({len(holders.skipped)} skipped)" if holders.skipped else ""
+    if args.components:
+        kept = n - added - replaced
+        print(f"merged {n} {plural('holder', n)} into {written}{skipped}: {added} added, {replaced} replaced"
+              + (f", {kept} already there" if kept else ""))
+    else:
+        print(f"wrote {n} {plural('holder', n)} to {written}{skipped}")
+    problems = verify_components(written, rows, holders.sources)
+    if problems:
+        for p in problems:
+            print(red(f"mismatch: {p}"), file=sys.stderr)
+        print(red(f"error: {written} does not match the Fusion holders ({len(problems)} problem(s))"),
+              file=sys.stderr)
+        return FAILED
+    print(green(f"verified: all {n} {plural('holder', n)} in {written.name} match the Fusion data"))
+    if args.check:
+        try:
+            listed = check_components(written, cli=args.camcraft_cli)
+        except PushError as e:
+            print(red(f"error: CamCraft check failed: {e}"), file=sys.stderr)
+            return FAILED
+        print(f"CamCraft reads the component library: {listed} {plural('component', listed)}")
+    if not args.components:
+        print("CamCraft reads holders from its own component library: add --components to merge them into it")
     return OK
 
 

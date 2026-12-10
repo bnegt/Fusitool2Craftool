@@ -912,3 +912,155 @@ def _close(a, b) -> bool:
 
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+# -- stand-alone holders as CamCraft components (#14) -----------------------
+
+_SERIES = {"BT": (30, 40, 50), "CAT": (30, 40, 45, 50, 60), "SK": (30, 40, 45, 50, 60),
+           "PSC": (32, 40, 50, 63, 80, 100), "KM": (32, 40, 50, 63, 80, 100),
+           "ER": (8, 11, 16, 20, 25, 32, 40, 50)}
+_HSK = (25, 32, 40, 50, 63, 80, 100, 125, 160)
+
+
+def _code_problem(code, side: str) -> str | None:
+    """Is ``code`` a CamCraft connection code (connection_code.rs) of the kind ``side`` takes?"""
+    if not isinstance(code, str):
+        return f"{side} code is {code!r}"
+    if side == "machine side":
+        if code == "TTS":
+            return None
+        if code.startswith("HSK-") and len(code) > 5 and code[4] in "ABCDEF" and code[5:].isdigit() \
+                and int(code[5:]) in _HSK:
+            return None
+        families = ("BT", "CAT", "SK", "PSC", "KM")
+    else:
+        for family in ("CYL ", "WELDON ", "ARBOR "):
+            if code.startswith(family):
+                try:
+                    d = float(code[len(family):])
+                except ValueError:
+                    return f"{side} code {code!r} has no diameter"
+                if not 0 < d <= 200 or code[len(family):] != _short(d):
+                    return f"{side} code {code!r}: a diameter above 0 and up to 200 mm, as CamCraft writes it"
+                return None
+        families = ("ER",)
+    for family in families:
+        rest = code[len(family):]
+        if code.startswith(family) and rest.isdigit() and int(rest) in _SERIES[family]:
+            return None
+    return f"{side} code {code!r} is not one CamCraft reads there"
+
+
+def _short(d: float) -> str:
+    text = repr(float(d))
+    return text[:-2] if text.endswith(".0") else text
+
+
+def verify_components(path: str | Path, rows: list[dict], sources: dict[str, dict]) -> list[str]:
+    """The holders written to a component library file, against their Fusion entries.
+
+    ``rows`` are the converted rows that must be in the file (it may hold
+    more, when they were merged into a library), ``sources`` their Fusion
+    holders by id.
+    """
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        return [f"cannot read back {path}: {e}"]
+    problems = []
+    for key, want in (("format", "camcraft-components"), ("version", 1), ("units", "mm")):
+        if doc.get(key) != want:
+            problems.append(f"{key} is {doc.get(key)!r}, not {want!r}")
+    written = doc.get("components")
+    if not isinstance(written, list):
+        return problems + ["no components list in the file"]
+    ids = [r.get("id") for r in written if isinstance(r, dict)]
+    for i in {i for i in ids if ids.count(i) > 1}:
+        problems.append(f"component id '{i}' appears more than once")
+    for row in rows:
+        on_file = next((r for r in written if isinstance(r, dict) and r.get("id") == row["id"]), None)
+        if on_file is None:
+            problems.append(f"'{row['id']}' is not in the file")
+            continue
+        if on_file != row:
+            problems.append(f"{row['name']}: the file holds a different row")
+        source = sources.get(row["id"])
+        if source is None:
+            problems.append(f"{row['name']}: no Fusion source holder")
+            continue
+        problems.extend(f"{row['name']}: {p}" for p in compare_component(on_file, source))
+    return problems
+
+
+def compare_component(row: dict, entry: dict) -> list[str]:
+    out = []
+    if not str(row.get("id", "")).strip() or str(row["id"]).startswith("builtin:"):
+        out.append(f"id {row.get('id')!r} is empty or in CamCraft's built-in space")
+    if row.get("id") != f"fusion-holder:{entry.get('guid')}":
+        out.append(f"id {row.get('id')!r} is not made from the Fusion guid {entry.get('guid')!r}")
+    if not str(row.get("name", "")).strip():
+        out.append("no name")
+    item = (row.get("item") or {}).get("adaptive")
+    if not isinstance(item, dict) or set(row["item"]) != {"adaptive"}:
+        return out + ["not an adaptive item"]
+    for code, side in ((item.get("mcs"), "machine side"), (item.get("csw"), "workpiece side")):
+        why = _code_problem(code, side)
+        if why:
+            out.append(why)
+    segs = _holder_segments({"holder": entry})
+    if not segs:
+        return out + ["the Fusion holder has no usable segments"]
+    scale = INCH if str(entry.get("unit") or "").lower() in ("inches", "inch", "in") else 1.0
+    gauge = entry.get("gaugeLength")
+    gauge = float(gauge) * scale if _is_num(gauge) else sum(h for h, _, _ in segs)
+    geo = row.get("geometry") or {}
+    want_port = [{"name": "CSW", "frame": {"origin": [0.0, 0.0, -round(gauge, 6)], "z": [0.0, 0.0, 1.0],
+                                         "x": [1.0, 0.0, 0.0]}}]
+    ports = geo.get("ports")
+    if not (isinstance(ports, list) and len(ports) == 1 and ports[0].get("name") == "CSW"
+            and _close(((ports[0].get("frame") or {}).get("origin") or [0, 0, None])[2], -gauge)
+            and ports[0]["frame"].get("z") == want_port[0]["frame"]["z"]
+            and ports[0]["frame"].get("x") == want_port[0]["frame"]["x"]):
+        out.append(f"the port is not one CSW on the axis {round(gauge, 6)} mm below the gauge line")
+    body = geo.get("body") or {}
+    if not _close(body.get("base"), -gauge):
+        out.append(f"body base is {body.get('base')}, the gauge length is {round(gauge, 6)}")
+    pts = body.get("points")
+    if not (isinstance(pts, list) and 3 <= len(pts) <= 64
+            and all(isinstance(q, list) and len(q) == 3 and all(_is_num(v) for v in q) for q in pts)):
+        return out + ["body has no valid outline (3..64 [z, r, arc] points)"]
+    if any(q[2] != 0 for q in pts):
+        out.append("body outline has arcs (Fusion segments are straight)")
+    if pts[0][:2] != [0.0, 0.0] or pts[-1][1] != 0 or any(q[1] <= 1e-9 for q in pts[1:-1]):
+        out.append("body outline must start on the axis at the nose and close to it at the top only")
+    if any(b[0] < a[0] - 1e-9 for a, b in zip(pts, pts[1:])):
+        out.append("body outline runs back down")
+    if any(math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01 for a, b in zip(pts, pts[1:])):
+        out.append("body outline has a segment under CamCraft's 0.01 mm")
+    if not _close(pts[-1][0], gauge):
+        out.append(f"body outline ends at z {pts[-1][0]}, the gauge line is at {round(gauge, 6)}")
+
+    def radius_at(z: float) -> float:
+        reach = 0.0
+        for a, b in zip(pts, pts[1:]):
+            if a[0] - 1e-9 <= z <= b[0] + 1e-9:
+                if b[0] - a[0] < 1e-12:
+                    reach = max(reach, a[1], b[1])
+                else:
+                    reach = max(reach, a[1] + (b[1] - a[1]) * (z - a[0]) / (b[0] - a[0]))
+        return reach
+
+    z = 0.0
+    for i, (h, lo, up) in enumerate(segs, 1):
+        if h >= 0.1:
+            for t in (0.25, 0.5, 0.75):
+                if z + h * t > gauge:
+                    break
+                if radius_at(z + h * t) < lo + (up - lo) * t - 1e-3:
+                    out.append(f"body outline is thinner than Fusion segment {i} at z {round(z + h * t, 3)}")
+                    break
+        z += h
+    widest = max(max(lo, up) for _, lo, up in segs)
+    if max(q[1] for q in pts) > widest + 1e-3:
+        out.append(f"body outline is wider ({round(max(q[1] for q in pts), 6)} mm radius) than Fusion's holder")
+    return out
