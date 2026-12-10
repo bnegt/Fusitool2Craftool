@@ -96,6 +96,11 @@ def edge_cases() -> list[dict]:
                        "shoulder-diameter": 0.24827528},
              shaft={"segments": [{"height": 0, "lower-diameter": 0.248, "upper-diameter": 0.248},
                                  {"height": 0.1502, "lower-diameter": 0.248, "upper-diameter": 0.5}]}),
+        tool(description="dovetail with a corner radius", type_="dovetail mill", unit="inches",  # #29
+             geometry={"DC": 0.75, "LCF": 0.375, "LB": 0.99908, "SFDM": 0.75, "TA": 30, "RE": 0.01,
+                       "shoulder-diameter": 0.3316283142591583, "shoulder-length": 0.375},
+             shaft={"segments": [{"height": 0, "lower-diameter": 0.332, "upper-diameter": 0.332},
+                                 {"height": 0.24908, "lower-diameter": 0.332, "upper-diameter": 0.75}]}),
         tool(description="ball under a wide shank", type_="lollipop mill",
              geometry={"DC": 1.8, "LCF": 1.612, "LB": 35, "SFDM": 3, "RE": 0.9, "shoulder-diameter": 1.1,
                        "shoulder-length": 10},
@@ -205,6 +210,25 @@ class CamCraftLiveTests(unittest.TestCase):
             if forms:
                 with self.subTest(library=src.name):
                     self.assert_imports(forms, DEFAULT_SPEEDS)
+
+    def test_corner_radius_dovetails(self):
+        # #29: CamCraft 0.29.0 reads a dovetail's corner radius (NeoTech/Camcraft#4004)
+        entries = [e for e in edge_cases() if e.get("type") == "dovetail mill" and (e["geometry"].get("RE") or 0) > 0]
+        result = convert(entries)
+        self.assertEqual((len(result.tools), result.skipped), (1, []))
+        keys = ("kind", "corner_r", "tip_angle", "diameter", "flute_len", "shank_d")
+        with tempfile.TemporaryDirectory() as tmp, camcraft() as call:
+            call("import_tool_library", path=str(camtools.write(result, Path(tmp) / "dovetails.camtools")))
+            call("export_tool_library", path=str(Path(tmp) / "back.camtools"))
+            back = {t["name"]: t["definition"] for t in json.loads((Path(tmp) / "back.camtools").read_text())["tools"]}
+        for t in result.tools:
+            self.assertEqual([back[t["name"]].get(k) for k in keys], [t["definition"].get(k) for k in keys])
+        for src in library_files(PRIVATE) if PRIVATE.is_dir() else []:
+            dovetails = [e for e in load_library(src) if str(e.get("type", "")).lower() == "dovetail mill"
+                         and ((e.get("geometry") or {}).get("RE") or 0) > 0]
+            if dovetails:
+                with self.subTest(library=src.name):
+                    self.assert_imports(dovetails, DEFAULT_SPEEDS)
 
     def test_duplicate_fusion_numbers_are_fine(self):
         # .camtools numbers are not imported (CamCraft numbers the tools

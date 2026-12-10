@@ -11,7 +11,7 @@ from unittest import mock
 
 from fusitool2craftool import camtools, formmill
 from fusitool2craftool.cli import main
-from fusitool2craftool.convert import (KINDS, RELEASED_MATERIALS, Options, convert, find_holder, preset_material,
+from fusitool2craftool.convert import (KINDS, dovetail_flank_meets, dovetail_flank_rho, RELEASED_MATERIALS, Options, convert, find_holder, preset_material,
                                        unsupported_category, why_not_sane)
 from fusitool2craftool.verify import compare, verify_file
 from fusitool2craftool.fusion import FusionLibraryError, load_library, parse_library
@@ -1660,13 +1660,38 @@ class UndercutShankTests(unittest.TestCase):
                 d["holder_len"] = 40.0
                 self.assertNotEqual(compare(d, keyseat(), Options(holder_bodies=False)), [])
 
-    def test_corner_radius_dovetail_is_skipped(self):
-        e = tool("dovetail mill", geometry={"DC": 20, "LCF": 5, "SFDM": 8, "LB": 30, "TA": 45, "RE": 1})
-        r = convert([e])
-        self.assertIn("flank 1.41 mm inside the real one", r.skipped[0].reason)
-        self.assertEqual(r.skipped[0].category, "corner radius dovetail mill")
-        d, _ = one({**e, "geometry": {**e["geometry"], "RE": 0}})
-        self.assertTrue(any("corner radius" in p for p in compare(d, e)))
+    def test_corner_radius_dovetail(self):
+        # #29, HARVEY 16748: 3/4" dovetail, 0.010" radius, 60 degrees included.
+        # CamCraft 0.29.0 reads the corner radius (NeoTech/Camcraft#4004); the
+        # flank then meets Fusion's own shoulder-diameter at the head top.
+        e = tool("dovetail mill", unit="inches", geometry={
+            "DC": 0.75, "LCF": 0.375, "LB": 0.99908, "OAL": 3, "SFDM": 0.75, "TA": 30, "RE": 0.01,
+            "shoulder-diameter": 0.3316283142591583, "shoulder-length": 0.375},
+            shaft={"segments": [{"height": 0, "lower-diameter": 0.332, "upper-diameter": 0.332},
+                                {"height": 0.24908, "lower-diameter": 0.332, "upper-diameter": 0.75}]})
+        d, result = one(e)
+        self.assertEqual((d["kind"], d["corner_r"], d["tip_angle"]), ("dovetail", 0.254, 60.0))
+        self.assertAlmostEqual(dovetail_flank_rho(d["diameter"], d["corner_r"], 30, 0.375 * 25.4) * 2,
+                               0.3316283142591583 * 25.4, places=5)
+        self.assert_verifies(result)
+        # written sharp, the flank is too thin: the check sees it
+        self.assertTrue(any("corner_r" in p for p in compare({**d, "corner_r": 0.0}, e)))
+
+    def test_corner_radius_dovetail_capped_at_the_neck(self):
+        # the flank meets a narrower shank: capped where the rounded flank does
+        d, result = one(tool("dovetail mill", geometry={"DC": 20, "LCF": 10, "SFDM": 8, "LB": 30, "TA": 45, "RE": 1}))
+        self.assertEqual(d["corner_r"], 1.0)
+        self.assertAlmostEqual(d["flute_len"], dovetail_flank_meets(20, 1, 45, 4), places=5)
+        self.assertGreater(d["flute_len"], 6.0)  # sharp, the flank would meet the neck at 6 mm
+        self.assert_verifies(result)
+
+    def test_corner_radius_dovetail_refused(self):
+        # a radius that reaches over the head, or past the neck
+        r = convert([tool("dovetail mill", geometry={"DC": 20, "LCF": 1, "SFDM": 8, "LB": 30, "TA": 45, "RE": 1})])
+        self.assertIn("corner radius reaches 1.707 mm up the 45 degree flank, over the 1 mm head height", r.skipped[0].reason)
+        r = convert([tool("dovetail mill", geometry={"DC": 10, "LCF": 5, "SFDM": 9.8, "LB": 30, "TA": 45, "RE": 1})])
+        self.assertIn("neck at 1.514 mm, under the 1 mm corner radius", r.skipped[0].reason)
+        self.assertIsNone(r.skipped[0].category)
 
 
 class SkipCategoryTests(unittest.TestCase):
@@ -1790,9 +1815,9 @@ class SkipCategoryTests(unittest.TestCase):
                 self.assertEqual(main([str(src)]), 1)
 
     def test_cli_prints_red_skip_summary(self):
-        # a dovetail with a corner radius has no CamCraft shape; a tapered
-        # mill without its angle is only missing data (#52)
-        lib = {"data": [tool("dovetail mill", geometry={"DC": 20, "SFDM": 10, "TA": 30, "RE": 1}),
+        # a circle segment mill has no CamCraft shape; a tapered mill
+        # without its angle is only missing data (#52)
+        lib = {"data": [tool("circle segment barrel"),
                         tool("tapered mill", geometry={"RE": 0.5}), tool()]}
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "lib.json"
@@ -1802,8 +1827,8 @@ class SkipCategoryTests(unittest.TestCase):
                     redirect_stderr(err), redirect_stdout(io.StringIO()):
                 self.assertEqual(main([str(src)]), 0)
         text = err.getvalue()
-        self.assertIn("\033[31mNOT IMPORTED: 1 corner radius dovetail mill - CamCraft has no tool type", text)
-        self.assertIn("\033[31mskipped [corner radius dovetail mill]", text)
+        self.assertIn("\033[31mNOT IMPORTED: 1 circle segment mill - CamCraft has no tool type", text)
+        self.assertIn("\033[31mskipped [circle segment mill]", text)
         self.assertIn("\033[31mskipped: tapered mill test: tapered mill without a taper angle", text)
         self.assertNotIn("tapered mill -", text)
 

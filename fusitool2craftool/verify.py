@@ -12,7 +12,7 @@ import json
 import math
 from pathlib import Path
 
-from .convert import INCH, KINDS, MATERIALS, Conversion, is_flat_bottom, presets_of
+from .convert import INCH, KINDS, MATERIALS, Conversion, dovetail_flank_meets, is_flat_bottom, presets_of
 
 TOL = 1e-3  # mm / rpm, after rounding to 6 decimals
 
@@ -116,11 +116,10 @@ def compare(d: dict, entry: dict, options=None) -> list[str]:
                 flute, flute_key = meet, "LCF capped where the neck leaves the ball"
         ta = g.get("TA")
         if ftype == "dovetail mill" and _is_num(ta):
-            if f("RE"):
-                out.append("a dovetail with a corner radius is written as CamCraft's sharp one, too thin up its flank")
+            check("corner_r", f("RE") or 0.0, "RE")  # both at the widest point (NeoTech/Camcraft#4004)
             check("tip_angle", 90.0 - ta, "90 - TA")  # Fusion: off the axis; CamCraft: off the bottom
             if necks and flute is not None and f("DC") and 0 < ta < 90:
-                top = (f("DC") - max(necks)) / 2 / math.tan(math.radians(ta))  # flank meets the neck
+                top = dovetail_flank_meets(f("DC"), f("RE") or 0.0, ta, max(necks) / 2)  # flank meets the neck
                 if flute > top:
                     flute, flute_key = top, "LCF capped where the flank meets the neck"
     elif ftype != "form mill" and _undercut_neck(entry):

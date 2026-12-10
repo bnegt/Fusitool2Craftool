@@ -260,8 +260,6 @@ def unsupported_category(entry: dict) -> str | None:
         return "roundover bit"
     if ftype == "radius mill":
         return "roundover bit"
-    if ftype == "dovetail mill" and re_ and re_ > 0:
-        return "corner radius dovetail mill"
     if ftype.startswith("turning "):
         from . import lathe
         return lathe.category(entry)
@@ -698,6 +696,34 @@ def _tip_refusal(d: dict) -> str | None:
     return None
 
 
+def _dove(diameter: float, corner: float, ta: float) -> tuple[float, float, float]:
+    """(radius, cot, h) of CamCraft's dovetail head (undercut.rs DoveGeom); ``ta`` is Fusion's TA."""
+    a = math.radians(ta)  # off the axis: CamCraft's cot = 1 / tan(90 - TA)
+    return round(diameter, 6) / 2, math.tan(a), 1 / math.cos(a)
+
+
+def dovetail_corner_reach(diameter: float, corner: float, ta: float) -> float:
+    """Height above the tip where a dovetail's corner radius meets its flank (0 when sharp)."""
+    if corner <= 0:
+        return 0.0
+    _, cot, h = _dove(diameter, corner, ta)
+    return corner * (1 + cot / h)
+
+
+def dovetail_flank_rho(diameter: float, corner: float, ta: float, s: float) -> float:
+    """The dovetail flank's radius ``s`` mm above the tip (CamCraft's flank_rho)."""
+    r, cot, h = _dove(diameter, corner, ta)
+    if corner <= 0:
+        return r - s * cot
+    return r - corner + corner * (h + cot) - s * cot
+
+
+def dovetail_flank_meets(diameter: float, corner: float, ta: float, neck_r: float) -> float:
+    """Height above the tip where the dovetail flank narrows to ``neck_r``."""
+    r, cot, h = _dove(diameter, corner, ta)
+    return (dovetail_flank_rho(diameter, corner, ta, 0.0) - neck_r) / cot
+
+
 def lollipop_neck_meets(diameter: float, neck_d: float) -> float:
     """Height above the tip where a neck of ``neck_d`` leaves the ball."""
     r, sr = diameter / 2, neck_d / 2
@@ -715,8 +741,15 @@ def _undercut_refusal(d: dict) -> str | None:
         a = d["tip_angle"]
         if not 0 < a < 90:
             return f"a dovetail cutter's flank angle {a} degrees must be over 0 and under 90"
-        top = dia / 2 - fl / math.tan(math.radians(a))
-        if top < sd / 2:
+        ta = 90.0 - a
+        cr = d.get("corner_r", 0.0)
+        if cr < 0 or cr > dia / 2:
+            return f"a dovetail cutter's corner radius {cr} mm must be from 0 to half its {dia} mm head diameter"
+        reach = dovetail_corner_reach(dia, cr, ta)
+        if reach > fl + 1e-9:
+            return f"a dovetail cutter's {cr} mm corner radius reaches {reach:.3f} mm up its flank, over its {fl} mm head height"
+        top = dovetail_flank_rho(dia, cr, ta, fl)
+        if top < sd / 2 - 1e-9:
             return (f"a dovetail cutter's {a:g} degree flank narrows its {dia} mm head to {2 * top:.3f} mm "
                     f"at {fl} mm height, under its {sd} mm neck")
     if kind == "lollipop":
@@ -979,24 +1012,32 @@ def _undercut(d: dict, entry: dict, length, body: float | None,
             raise ToolRefused(f"dovetail taper angle (TA) {ta} must be over 0 and under 90 degrees")
         corner = length("RE") or 0.0
         if corner > 0:
-            # Fusion's DC is the widest point, at the top of the radius; the
-            # flank starts there. CamCraft's starts at the tip, so all of it
-            # would be too thin: CamCraft would not see the real one gouge.
+            # Fusion's DC is the widest point, at the top of the corner
+            # radius, and CamCraft (0.29.0 on, NeoTech/Camcraft#4004) reads the
+            # dovetail's diameter at the same place: its flank is the real one.
+            d["corner_r"] = corner
             a = math.radians(ta)
             thin = corner * ((1 + math.sin(a)) / math.cos(a) - 1)
-            raise ToolRefused(f"corner radius {corner:.4g} mm: CamCraft's dovetail has a sharp corner, which puts "
-                              f"its flank {thin:.3g} mm inside the real one", shape=True)
+            warnings.append(f"dovetail corner radius {corner:.4g} mm: needs CamCraft 0.29.0 or newer; older ones "
+                            f"read it as sharp, with the flank {thin:.3g} mm inside the real one")
         d["tip_angle"] = round(90.0 - ta, 6)
+        reach = dovetail_corner_reach(d["diameter"], d["corner_r"], ta)
+        if reach > d["flute_len"]:
+            raise ToolRefused(f"a {d['corner_r']:g} mm corner radius reaches {reach:.4g} mm up the {ta:g} degree flank, "
+                              f"over the {d['flute_len']:g} mm head height")
         if d["shank_d"] < d["diameter"]:
             # Fusion gives the shank, not the neck under the head: where the
             # flank narrows to that diameter the head is capped, so CamCraft
             # sees a shallower cutter and a body no narrower than the real one.
-            r, sr = round(d["diameter"], 6) / 2, round(d["shank_d"], 6) / 2
-            tan = math.tan(math.radians(d["tip_angle"]))
-            top = math.floor((r - sr) * tan * 1e6) / 1e6
-            if r - top / tan < sr:  # CamCraft's rule has no slack, and the limit itself can miss it by 1e-16
+            sr = round(d["shank_d"], 6) / 2
+            top = math.floor(dovetail_flank_meets(d["diameter"], d["corner_r"], ta, sr) * 1e6) / 1e6
+            if dovetail_flank_rho(d["diameter"], d["corner_r"], ta, top) < sr:
+                # CamCraft's rule has no slack, and the limit itself can miss it by 1e-16
                 top = round(top - 1e-6, 6)
             if d["flute_len"] > top:
+                if top < reach:
+                    raise ToolRefused(f"the {ta:g} degree flank narrows to the {d['shank_d']:g} mm neck at "
+                                      f"{top:.4g} mm, under the {d['corner_r']:g} mm corner radius")
                 warnings.append(f"head height {d['flute_len']:g} mm capped at {top:g} mm, where the "
                                 f"{ta:g} degree flank narrows to the {d['shank_d']:g} mm neck")
                 d["flute_len"] = top
